@@ -199,8 +199,8 @@
                     </div>
                 </div>
                 
-                <div class="checkerboard border border-slate-200 rounded-xl overflow-auto max-h-[500px] min-h-[280px] flex p-4">
-                    <canvas id="spriteCanvas" class="m-auto shrink-0 shadow-sm"></canvas>
+                <div class="checkerboard border border-slate-200 rounded-xl overflow-auto max-h-[500px] min-h-[280px] flex items-start justify-start p-4">
+                    <canvas id="spriteCanvas" class="hidden shrink-0 shadow-sm ring-1 ring-slate-300"></canvas>
                     <div id="emptyCanvasMsg" class="m-auto text-slate-400 text-sm text-center">
                         이미지를 업로드하면 여기에 병합된<br>스프라이트 시트가 실시간으로 표시됩니다.
                     </div>
@@ -209,17 +209,24 @@
 
             <!-- 생성된 CSS 코드 영역 -->
             <div class="bg-slate-900 rounded-2xl p-5 shadow-sm text-slate-100 flex flex-col">
-                <div class="flex justify-between items-center border-b border-slate-700/70 pb-3 mb-3">
+                <div class="flex flex-wrap justify-between items-center gap-3 border-b border-slate-700/70 pb-3 mb-3">
                     <div>
                         <h2 class="text-sm font-bold text-white">자동 생성된 CSS 코드</h2>
                         <p class="text-[11px] text-slate-400 mt-0.5">각 이미지의 정확한 좌표(background-position)가 계산되어 있습니다.</p>
                     </div>
-                    <button id="copyCssBtn" class="px-3 py-1.5 text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-50" disabled>
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                        </svg>
-                        코드 복사
-                    </button>
+                    <div class="flex items-center gap-2">
+                        <!-- PC / 모바일 CSS 모드 선택 -->
+                        <div class="flex items-center bg-slate-800 rounded-lg p-0.5 border border-slate-700">
+                            <button type="button" data-css-mode="pc" class="css-mode-btn px-2.5 py-1 text-[11px] font-medium rounded-md bg-indigo-600 text-white transition-colors">PC용 (1x)</button>
+                            <button type="button" data-css-mode="mobile" class="css-mode-btn px-2.5 py-1 text-[11px] font-medium rounded-md text-slate-300 hover:text-white transition-colors">모바일용 (1/2)</button>
+                        </div>
+                        <button id="copyCssBtn" class="px-3 py-1.5 text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-50" disabled>
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                            </svg>
+                            코드 복사
+                        </button>
+                    </div>
                 </div>
                 <textarea id="cssOutput" readonly class="w-full h-56 bg-slate-950/60 text-emerald-400 font-mono text-xs p-4 rounded-xl border border-slate-800 focus:outline-none resize-y" placeholder="/* 이미지를 추가하면 CSS 코드가 자동으로 생성됩니다. */"></textarea>
             </div>
@@ -236,6 +243,7 @@
         let imagesData = []; // { id, file, img, name, className, width, height }
         let currentLayout = 'horizontal'; // 'horizontal', 'vertical', 'grid'
         let zoomLevel = 1; // 0.25 ~ 4 (25% ~ 400%)
+        let currentCssMode = 'pc'; // 'pc' | 'mobile'
 
         // --- DOM 요소 참조 ---
         const dropZone = document.getElementById('dropZone');
@@ -265,6 +273,7 @@
         const downloadBtn = document.getElementById('downloadBtn');
         const clearAllBtn = document.getElementById('clearAllBtn');
         const copyCssBtn = document.getElementById('copyCssBtn');
+        const cssModeBtns = document.querySelectorAll('.css-mode-btn');
         const toast = document.getElementById('toast');
         // --- 유틸리티: 캔버스 확대/축소 적용 ---
         function applyZoom() {
@@ -423,6 +432,20 @@
         });
         spriteFileName.addEventListener('input', () => {
             generateSprite();
+        });
+
+        // --- CSS 모드 (PC / 모바일) 전환 이벤트 ---
+        cssModeBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                cssModeBtns.forEach(b => {
+                    b.classList.remove('bg-indigo-600', 'text-white');
+                    b.classList.add('text-slate-300', 'hover:text-white');
+                });
+                btn.classList.remove('text-slate-300', 'hover:text-white');
+                btn.classList.add('bg-indigo-600', 'text-white');
+                currentCssMode = btn.dataset.cssMode;
+                generateSprite();
+            });
         });
 
         // --- 전체 삭제 ---
@@ -630,33 +653,42 @@
 
             spriteCanvas.width = finalWidth;
             spriteCanvas.height = finalHeight;
-            ctx.clearRect(0, 0, spriteCanvas.width, spriteCanvas.height);
+            ctx.clearRect(0, 0, finalWidth, finalHeight);
 
-            // 이미지 그리기 (좌상단 기준이므로 캔버스가 커지면 오른쪽/아래로 확장됨)
             positions.forEach(pos => {
-                ctx.drawImage(pos.item.img, pos.x, pos.y);
+                ctx.drawImage(pos.item.img, pos.x, pos.y, pos.item.width, pos.item.height);
             });
 
             canvasSize.textContent = `${finalWidth} × ${finalHeight} px`;
             applyZoom();
 
-            // CSS 코드 생성
+            // CSS 코드 생성 (PC: 1배, 모바일: 0.5배)
             const fileName = (spriteFileName.value.trim() || 'sprite-sheet') + '.png';
-            let css = `/* 스프라이트 공통 클래스 */\n`;
+            const scale = currentCssMode === 'mobile' ? 0.5 : 1;
+            const formatNum = (val) => Number.isInteger(val) ? val : parseFloat(val.toFixed(2));
+
+            let css = `/* 스프라이트 공통 클래스 (${currentCssMode === 'mobile' ? '모바일용 1/2 크기' : 'PC용 원본 크기'}) */\n`;
             css += `.sprite {\n`;
             css += `    display: inline-block;\n`;
             css += `    background-image: url('${fileName}');\n`;
             css += `    background-repeat: no-repeat;\n`;
+            if (currentCssMode === 'mobile') {
+                css += `    background-size: ${formatNum(finalWidth * scale)}px ${formatNum(finalHeight * scale)}px;\n`;
+            }
             css += `}\n\n`;
             css += `/* 개별 이미지 좌표 */\n`;
 
             positions.forEach((pos, idx) => {
                 const { item, x, y } = pos;
-                const posX = x === 0 ? '0' : `-${x}px`;
-                const posY = y === 0 ? '0' : `-${y}px`;
+                const scaledW = formatNum(item.width * scale);
+                const scaledH = formatNum(item.height * scale);
+                const scaledX = formatNum(x * scale);
+                const scaledY = formatNum(y * scale);
+                const posX = scaledX === 0 ? '0' : `-${scaledX}px`;
+                const posY = scaledY === 0 ? '0' : `-${scaledY}px`;
                 css += `.sprite-${item.className} {\n`;
-                css += `    width: ${item.width}px;\n`;
-                css += `    height: ${item.height}px;\n`;
+                css += `    width: ${scaledW}px;\n`;
+                css += `    height: ${scaledH}px;\n`;
                 css += `    background-position: ${posX} ${posY};\n`;
                 css += `}\n`;
             });
