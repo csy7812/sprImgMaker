@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>스프라이트 시트 생성기 (Sprite Sheet Generator)</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter 및 Noto Sans KR 폰트 로드 -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+        }
+        /* 투명 배경을 보여주기 위한 체크무늬 패턴 */
+        .checkerboard {
+            background-color: #ffffff;
+            background-image: 
+                linear-gradient(45deg, #e5e7eb 25%, transparent 25%), 
+                linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #e5e7eb 75%), 
+                linear-gradient(-45deg, transparent 75%, #e5e7eb 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+        /* 다크모드 대응 체크무늬 */
+        @media (prefers-color-scheme: dark) {
+            .dark .checkerboard {
+                background-color: #1f2937;
+                background-image: 
+                    linear-gradient(45deg, #374151 25%, transparent 25%), 
+                    linear-gradient(-45deg, #374151 25%, transparent 25%), 
+                    linear-gradient(45deg, transparent 75%, #374151 75%), 
+                    linear-gradient(-45deg, transparent 75%, #374151 75%);
+            }
+        }
+        /* 커스텀 스크롤바 */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+    <!-- 상단 헤더 -->
+    <header class="bg-white border-b border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-10 shadow-sm">
+        <div class="flex items-center gap-3">
+            <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM14 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-xl font-bold tracking-tight text-slate-800">스프라이트 시트 생성기</h1>
+                <p class="text-xs text-slate-500">포토샵 없이 브라우저에서 바로 이미지 병합 & CSS 코드 생성</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <button id="clearAllBtn" class="px-4 py-2 text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors disabled:opacity-50" disabled>
+                전체 삭제
+            </button>
+            <button id="downloadBtn" class="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                이미지 다운로드 (PNG)
+            </button>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 영역 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- 왼쪽 패널: 이미지 업로드 및 설정 (4 컬럼) -->
+        <div class="lg:col-span-4 flex flex-col gap-5">
+            
+            <!-- 드래그 앤 드롭 영역 -->
+            <div id="dropZone" class="bg-white border-2 border-dashed border-slate-300 hover:border-indigo-500 rounded-2xl p-6 text-center cursor-pointer transition-all group">
+                <input type="file" id="fileInput" multiple accept="image/*" class="hidden">
+                <div class="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-full flex items-center justify-center mx-auto mb-3 group-hover:scale-110 transition-transform">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                    </svg>
+                </div>
+                <p class="text-sm font-semibold text-slate-700">여기에 이미지를 드래그하거나 클릭하세요</p>
+                <p class="text-xs text-slate-400 mt-1">PNG, JPG, WebP, SVG 등 다중 선택 가능</p>
+            </div>
+
+            <!-- 배치 설정 카드 -->
+            <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
+                <h2 class="text-sm font-bold text-slate-800 border-b border-slate-100 pb-2">배치 및 여백 설정</h2>
+                
+                <!-- 배치 방향 -->
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1.5">배치 방식</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" data-layout="horizontal" class="layout-btn py-2 text-xs font-medium rounded-lg border border-indigo-600 bg-indigo-50 text-indigo-700 transition-colors">가로 (1열)</button>
+                        <button type="button" data-layout="vertical" class="layout-btn py-2 text-xs font-medium rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors">세로 (1행)</button>
+                        <button type="button" data-layout="grid" class="layout-btn py-2 text-xs font-medium rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors">그리드 (격자)</button>
+                    </div>
+                </div>
+
+                <!-- 그리드 열 개수 (그리드 선택 시 노출) -->
+                <div id="gridColsContainer" class="hidden">
+                    <div class="flex justify-between items-center mb-1">
+                        <label for="gridCols" class="text-xs font-medium text-slate-600">가로 열 개수 (Columns)</label>
+                        <span id="gridColsVal" class="text-xs font-bold text-indigo-600">4</span>
+                    </div>
+                    <input type="range" id="gridCols" min="1" max="15" value="4" class="w-full accent-indigo-600">
+                </div>
+
+                <!-- 이미지 간격 (Padding) -->
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label for="paddingRange" class="text-xs font-medium text-slate-600">이미지 사이 간격 (Padding)</label>
+                        <span id="paddingVal" class="text-xs font-bold text-indigo-600">0px</span>
+                    </div>
+                    <input type="range" id="paddingRange" min="0" max="50" value="0" class="w-full accent-indigo-600">
+                </div>
+
+                <!-- 외곽 여백 (Margin) -->
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label for="marginRange" class="text-xs font-medium text-slate-600">외곽 여백 (Margin)</label>
+                        <span id="marginVal" class="text-xs font-bold text-indigo-600">0px</span>
+                    </div>
+                    <input type="range" id="marginRange" min="0" max="50" value="0" class="w-full accent-indigo-600">
+                </div>
+
+                <!-- 캔버스 크기 수동 조절 (오른쪽/아래로 확장) -->
+                <div class="border-t border-slate-100 pt-3">
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="text-xs font-medium text-slate-600">캔버스 크기 조절 (오른쪽/아래 확장)</label>
+                        <button type="button" id="resetSizeBtn" class="text-[11px] font-medium text-indigo-600 hover:underline">자동 맞춤</button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label for="customWidth" class="block text-[11px] text-slate-500 mb-1">가로 (px)</label>
+                            <input type="number" id="customWidth" min="1" placeholder="자동" class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label for="customHeight" class="block text-[11px] text-slate-500 mb-1">세로 (px)</label>
+                            <input type="number" id="customHeight" min="1" placeholder="자동" class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-indigo-500">
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-slate-400 mt-1.5">※ 기본 크기보다 크게 입력하면 오른쪽/아래로 투명 여백이 늘어납니다.</p>
+                </div>
+
+                <!-- 파일명 (CSS용) -->
+                <div>
+                    <label for="spriteFileName" class="block text-xs font-medium text-slate-600 mb-1">저장할 파일 이름</label>
+                    <div class="flex items-center">
+                        <input type="text" id="spriteFileName" value="sprite-sheet" class="flex-1 text-sm border border-slate-300 rounded-l-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500">
+                        <span class="bg-slate-100 border border-l-0 border-slate-300 text-slate-500 text-sm px-3 py-1.5 rounded-r-lg">.png</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 업로드된 이미지 목록 -->
+            <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex-1 flex flex-col min-h-[200px]">
+                <div class="flex justify-between items-center border-b border-slate-100 pb-2 mb-3">
+                    <h2 class="text-sm font-bold text-slate-800">이미지 목록 <span id="imageCount" class="text-indigo-600 ml-1">0</span></h2>
+                    <span class="text-[11px] text-slate-400">위/아래 버튼으로 순서 변경</span>
+                </div>
+                <div id="imageList" class="flex flex-col gap-2 overflow-y-auto max-h-[300px] pr-1">
+                    <div class="text-center py-8 text-xs text-slate-400">
+                        아직 추가된 이미지가 없습니다.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 오른쪽 패널: 실시간 미리보기 및 CSS 코드 (8 컬럼) -->
+        <div class="lg:col-span-8 flex flex-col gap-5">
+            
+            <!-- 캔버스 미리보기 영역 -->
+            <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col">
+                <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-3 mb-4">
+                    <h2 class="text-sm font-bold text-slate-800">미리보기 (Canvas)</h2>
+                    <div class="flex items-center gap-3 text-xs text-slate-500">
+                        <!-- 확대/축소 컨트롤 -->
+                        <div class="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200">
+                            <button type="button" id="zoomOutBtn" class="px-2 py-1 hover:bg-white rounded-md text-slate-700 font-bold transition-colors disabled:opacity-40" title="축소" disabled>−</button>
+                            <button type="button" id="zoomResetBtn" class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-white rounded-md min-w-[46px] transition-colors disabled:opacity-40" title="100%로 초기화" disabled>100%</button>
+                            <button type="button" id="zoomInBtn" class="px-2 py-1 hover:bg-white rounded-md text-slate-700 font-bold transition-colors disabled:opacity-40" title="확대" disabled>+</button>
+                        </div>
+                        <span>전체 크기: <strong id="canvasSize" class="text-slate-800">0 × 0 px</strong></span>
+                    </div>
+                </div>
+                
+                <div class="checkerboard border border-slate-200 rounded-xl overflow-auto max-h-[500px] min-h-[280px] flex p-4">
+                    <canvas id="spriteCanvas" class="m-auto shrink-0 shadow-sm"></canvas>
+                    <div id="emptyCanvasMsg" class="m-auto text-slate-400 text-sm text-center">
+                        이미지를 업로드하면 여기에 병합된<br>스프라이트 시트가 실시간으로 표시됩니다.
+                    </div>
+                </div>
+            </div>
+
+            <!-- 생성된 CSS 코드 영역 -->
+            <div class="bg-slate-900 rounded-2xl p-5 shadow-sm text-slate-100 flex flex-col">
+                <div class="flex justify-between items-center border-b border-slate-700/70 pb-3 mb-3">
+                    <div>
+                        <h2 class="text-sm font-bold text-white">자동 생성된 CSS 코드</h2>
+                        <p class="text-[11px] text-slate-400 mt-0.5">각 이미지의 정확한 좌표(background-position)가 계산되어 있습니다.</p>
+                    </div>
+                    <button id="copyCssBtn" class="px-3 py-1.5 text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-50" disabled>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                        </svg>
+                        코드 복사
+                    </button>
+                </div>
+                <textarea id="cssOutput" readonly class="w-full h-56 bg-slate-950/60 text-emerald-400 font-mono text-xs p-4 rounded-xl border border-slate-800 focus:outline-none resize-y" placeholder="/* 이미지를 추가하면 CSS 코드가 자동으로 생성됩니다. */"></textarea>
+            </div>
+        </div>
+    </main>
+
+    <!-- 알림 토스트 메시지 -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-5 py-2.5 rounded-full text-sm font-medium shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 z-50">
+        알림 메시지
+    </div>
+
+    <script>
+        // --- 상태 관리 ---
+        let imagesData = []; // { id, file, img, name, className, width, height }
+        let currentLayout = 'horizontal'; // 'horizontal', 'vertical', 'grid'
+        let zoomLevel = 1; // 0.25 ~ 4 (25% ~ 400%)
+
+        // --- DOM 요소 참조 ---
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const imageList = document.getElementById('imageList');
+        const imageCount = document.getElementById('imageCount');
+        const spriteCanvas = document.getElementById('spriteCanvas');
+        const ctx = spriteCanvas.getContext('2d');
+        const emptyCanvasMsg = document.getElementById('emptyCanvasMsg');
+        const canvasSize = document.getElementById('canvasSize');
+        const zoomOutBtn = document.getElementById('zoomOutBtn');
+        const zoomInBtn = document.getElementById('zoomInBtn');
+        const zoomResetBtn = document.getElementById('zoomResetBtn');
+        const cssOutput = document.getElementById('cssOutput');
+        const layoutBtns = document.querySelectorAll('.layout-btn');
+        const gridColsContainer = document.getElementById('gridColsContainer');
+        const gridCols = document.getElementById('gridCols');
+        const gridColsVal = document.getElementById('gridColsVal');
+        const paddingRange = document.getElementById('paddingRange');
+        const paddingVal = document.getElementById('paddingVal');
+        const marginRange = document.getElementById('marginRange');
+        const marginVal = document.getElementById('marginVal');
+        const customWidthInput = document.getElementById('customWidth');
+        const customHeightInput = document.getElementById('customHeight');
+        const resetSizeBtn = document.getElementById('resetSizeBtn');
+        const spriteFileName = document.getElementById('spriteFileName');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const clearAllBtn = document.getElementById('clearAllBtn');
+        const copyCssBtn = document.getElementById('copyCssBtn');
+        const toast = document.getElementById('toast');
+        // --- 유틸리티: 캔버스 확대/축소 적용 ---
+        function applyZoom() {
+            zoomResetBtn.textContent = `${Math.round(zoomLevel * 100)}%`;
+            if (spriteCanvas.width > 0 && spriteCanvas.height > 0) {
+                spriteCanvas.style.width = `${spriteCanvas.width * zoomLevel}px`;
+                spriteCanvas.style.height = `${spriteCanvas.height * zoomLevel}px`;
+            }
+            zoomOutBtn.disabled = imagesData.length === 0 || zoomLevel <= 0.25;
+            zoomInBtn.disabled = imagesData.length === 0 || zoomLevel >= 4;
+            zoomResetBtn.disabled = imagesData.length === 0;
+        }
+
+        zoomOutBtn.addEventListener('click', () => {
+            zoomLevel = Math.max(0.25, Math.round((zoomLevel - 0.25) * 100) / 100);
+            applyZoom();
+        });
+        zoomInBtn.addEventListener('click', () => {
+            zoomLevel = Math.min(4, Math.round((zoomLevel + 0.25) * 100) / 100);
+            applyZoom();
+        });
+        zoomResetBtn.addEventListener('click', () => {
+            zoomLevel = 1;
+            applyZoom();
+        });
+
+        // --- 유틸리티: 토스트 알림 표시 ---
+        function showToast(message) {
+            toast.textContent = message;
+            toast.classList.remove('opacity-0');
+            toast.classList.add('opacity-100');
+            setTimeout(() => {
+                toast.classList.remove('opacity-100');
+                toast.classList.add('opacity-0');
+            }, 2200);
+        }
+
+        // --- 유틸리티: 파일명을 안전한 CSS 클래스명으로 변환 ---
+        function sanitizeClassName(filename) {
+            const nameWithoutExt = filename.replace(/\.[^/.]+$/, "");
+            return nameWithoutExt
+                .toLowerCase()
+                .replace(/[^a-z0-9-_]/g, '-')
+                .replace(/-+/g, '-')
+                .replace(/^-|-$/g, '') || 'icon';
+        }
+
+        // --- 이벤트 리스너: 드래그 앤 드롭 및 파일 선택 ---
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('border-indigo-500', 'bg-indigo-50/50');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/50');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/50');
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                handleFiles(e.dataTransfer.files);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files.length > 0) {
+                handleFiles(e.target.files);
+                fileInput.value = ''; // 동일 파일 재선택 허용
+            }
+        });
+
+        // --- 파일 로드 및 처리 ---
+        function handleFiles(files) {
+            const imageFiles = Array.from(files).filter(file => file.type.startsWith('image/'));
+            if (imageFiles.length === 0) {
+                showToast('이미지 파일만 업로드할 수 있습니다.');
+                return;
+            }
+
+            let loadedCount = 0;
+            imageFiles.forEach(file => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        imagesData.push({
+                            id: Date.now() + Math.random().toString(36).substr(2, 9),
+                            file: file,
+                            img: img,
+                            name: file.name,
+                            className: sanitizeClassName(file.name),
+                            width: img.width,
+                            height: img.height,
+                            customX: null,
+                            customY: null
+                        });
+                        loadedCount++;
+                        if (loadedCount === imageFiles.length) {
+                            renderUI();
+                            showToast(`${loadedCount}개의 이미지가 추가되었습니다.`);
+                        }
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // --- 배치 방식 버튼 이벤트 ---
+        layoutBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                layoutBtns.forEach(b => {
+                    b.classList.remove('border-indigo-600', 'bg-indigo-50', 'text-indigo-700');
+                    b.classList.add('border-slate-200', 'text-slate-600');
+                });
+                btn.classList.remove('border-slate-200', 'text-slate-600');
+                btn.classList.add('border-indigo-600', 'bg-indigo-50', 'text-indigo-700');
+
+                currentLayout = btn.dataset.layout;
+                if (currentLayout === 'grid') {
+                    gridColsContainer.classList.remove('hidden');
+                } else {
+                    gridColsContainer.classList.add('hidden');
+                }
+                generateSprite();
+            });
+        });
+
+        // --- 슬라이더 및 입력값 변경 이벤트 ---
+        gridCols.addEventListener('input', () => {
+            gridColsVal.textContent = gridCols.value;
+            generateSprite();
+        });
+        paddingRange.addEventListener('input', () => {
+            paddingVal.textContent = `${paddingRange.value}px`;
+            generateSprite();
+        });
+        marginRange.addEventListener('input', () => {
+            marginVal.textContent = `${marginRange.value}px`;
+            generateSprite();
+        });
+        customWidthInput.addEventListener('input', () => {
+            generateSprite();
+        });
+        customHeightInput.addEventListener('input', () => {
+            generateSprite();
+        });
+        resetSizeBtn.addEventListener('click', () => {
+            customWidthInput.value = '';
+            customHeightInput.value = '';
+            generateSprite();
+            showToast('캔버스 크기가 자동 맞춤으로 초기화되었습니다.');
+        });
+        spriteFileName.addEventListener('input', () => {
+            generateSprite();
+        });
+
+        // --- 전체 삭제 ---
+        clearAllBtn.addEventListener('click', () => {
+            imagesData = [];
+            renderUI();
+            showToast('모든 이미지가 삭제되었습니다.');
+        });
+
+        // --- 이미지 순서 이동 및 개별 삭제 ---
+        window.moveImage = function(index, direction) {
+            const targetIndex = index + direction;
+            if (targetIndex < 0 || targetIndex >= imagesData.length) return;
+            const temp = imagesData[index];
+            imagesData[index] = imagesData[targetIndex];
+            imagesData[targetIndex] = temp;
+            renderUI();
+        };
+
+        window.removeImage = function(index) {
+            imagesData.splice(index, 1);
+            renderUI();
+        };
+
+        // --- 개별 이미지 위치(position) 수동 변경 및 초기화 ---
+        window.updateImagePos = function(index, axis, value) {
+            const parsed = parseInt(value, 10);
+            if (axis === 'x') {
+                imagesData[index].customX = isNaN(parsed) ? null : parsed;
+            } else {
+                imagesData[index].customY = isNaN(parsed) ? null : parsed;
+            }
+            generateSprite();
+        };
+
+        window.resetImagePos = function(index) {
+            imagesData[index].customX = null;
+            imagesData[index].customY = null;
+            renderUI();
+            showToast('해당 이미지의 위치가 자동 배치로 초기화되었습니다.');
+        };
+
+        // --- UI 전체 갱신 ---
+        function renderUI() {
+            imageCount.textContent = imagesData.length;
+            const hasImages = imagesData.length > 0;
+            downloadBtn.disabled = !hasImages;
+            clearAllBtn.disabled = !hasImages;
+            copyCssBtn.disabled = !hasImages;
+
+            if (!hasImages) {
+                imageList.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">아직 추가된 이미지가 없습니다.</div>`;
+                spriteCanvas.classList.add('hidden');
+                emptyCanvasMsg.classList.remove('hidden');
+                canvasSize.textContent = '0 × 0 px';
+                cssOutput.value = '';
+                applyZoom();
+                return;
+            }
+
+            spriteCanvas.classList.remove('hidden');
+            emptyCanvasMsg.classList.add('hidden');
+
+            // 목록 렌더링
+            imageList.innerHTML = imagesData.map((item, idx) => `
+                <div class="flex flex-col gap-2 p-2 bg-slate-50 border border-slate-200 rounded-xl hover:border-indigo-300 transition-colors">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-10 h-10 bg-white border border-slate-200 rounded-lg flex items-center justify-center overflow-hidden shrink-0 checkerboard">
+                                <img src="${item.img.src}" alt="${item.name}" class="max-w-full max-h-full object-contain">
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-xs font-semibold text-slate-700 truncate" title="${item.name}">${item.name}</p>
+                                <p class="text-[11px] text-slate-400">${item.width} × ${item.height} px</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button onclick="moveImage(${idx}, -1)" class="p-1 text-slate-400 hover:text-indigo-600 rounded disabled:opacity-30" ${idx === 0 ? 'disabled' : ''} title="위로 이동">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" /></svg>
+                            </button>
+                            <button onclick="moveImage(${idx}, 1)" class="p-1 text-slate-400 hover:text-indigo-600 rounded disabled:opacity-30" ${idx === imagesData.length - 1 ? 'disabled' : ''} title="아래로 이동">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" /></svg>
+                            </button>
+                            <button onclick="removeImage(${idx})" class="p-1 text-slate-400 hover:text-rose-600 rounded" title="삭제">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <!-- 개별 위치(X, Y) 수동 조절 -->
+                    <div class="flex items-center gap-1.5 pt-1.5 border-t border-slate-200/70">
+                        <span class="text-[10px] font-medium text-slate-500 shrink-0">위치</span>
+                        <label class="flex items-center gap-1 text-[10px] text-slate-500 flex-1 min-w-0">
+                            X
+                            <input type="number" id="posX-${idx}" value="${item.customX !== null ? item.customX : ''}" oninput="updateImagePos(${idx}, 'x', this.value)" placeholder="자동" class="w-full text-[11px] bg-white border border-slate-300 rounded px-1.5 py-0.5 focus:outline-none focus:border-indigo-500">
+                        </label>
+                        <label class="flex items-center gap-1 text-[10px] text-slate-500 flex-1 min-w-0">
+                            Y
+                            <input type="number" id="posY-${idx}" value="${item.customY !== null ? item.customY : ''}" oninput="updateImagePos(${idx}, 'y', this.value)" placeholder="자동" class="w-full text-[11px] bg-white border border-slate-300 rounded px-1.5 py-0.5 focus:outline-none focus:border-indigo-500">
+                        </label>
+                        <button onclick="resetImagePos(${idx})" class="text-[10px] text-indigo-600 hover:underline px-1 shrink-0" title="자동 배치 위치로 되돌리기">자동</button>
+                    </div>
+                </div>
+            `).join('');
+
+            generateSprite();
+        }
+
+        // --- 핵심 로직: 스프라이트 캔버스 그리기 및 CSS 생성 ---
+        function generateSprite() {
+            if (imagesData.length === 0) return;
+
+            const padding = parseInt(paddingRange.value, 10);
+            const margin = parseInt(marginRange.value, 10);
+            const cols = parseInt(gridCols.value, 10);
+
+            let positions = [];
+            let totalWidth = 0;
+            let totalHeight = 0;
+
+            if (currentLayout === 'horizontal') {
+                let currentX = margin;
+                let maxHeight = 0;
+                imagesData.forEach(item => {
+                    positions.push({ item, x: currentX, y: margin });
+                    currentX += item.width + padding;
+                    if (item.height > maxHeight) maxHeight = item.height;
+                });
+                totalWidth = currentX - padding + margin;
+                totalHeight = maxHeight + margin * 2;
+            } 
+            else if (currentLayout === 'vertical') {
+                let currentY = margin;
+                let maxWidth = 0;
+                imagesData.forEach(item => {
+                    positions.push({ item, x: margin, y: currentY });
+                    currentY += item.height + padding;
+                    if (item.width > maxWidth) maxWidth = item.width;
+                });
+                totalWidth = maxWidth + margin * 2;
+                totalHeight = currentY - padding + margin;
+            } 
+            else if (currentLayout === 'grid') {
+                // 각 열의 최대 너비와 각 행의 최대 높이 계산
+                const rowCount = Math.ceil(imagesData.length / cols);
+                const colWidths = new Array(cols).fill(0);
+                const rowHeights = new Array(rowCount).fill(0);
+
+                imagesData.forEach((item, index) => {
+                    const c = index % cols;
+                    const r = Math.floor(index / cols);
+                    if (item.width > colWidths[c]) colWidths[c] = item.width;
+                    if (item.height > rowHeights[r]) rowHeights[r] = item.height;
+                });
+
+                // 좌표 계산
+                let currentY = margin;
+                for (let r = 0; r < rowCount; r++) {
+                    let currentX = margin;
+                    for (let c = 0; c < cols; c++) {
+                        const idx = r * cols + c;
+                        if (idx < imagesData.length) {
+                            positions.push({ item: imagesData[idx], x: currentX, y: currentY });
+                        }
+                        currentX += colWidths[c] + padding;
+                    }
+                    currentY += rowHeights[r] + padding;
+                }
+
+                totalWidth = colWidths.reduce((sum, w) => sum + w, 0) + padding * Math.max(0, cols - 1) + margin * 2;
+                totalHeight = rowHeights.reduce((sum, h) => sum + h, 0) + padding * Math.max(0, rowCount - 1) + margin * 2;
+            }
+
+            // 개별 이미지의 수동 위치(customX, customY) 적용 및 placeholder 갱신
+            positions.forEach((pos, idx) => {
+                const autoX = pos.x;
+                const autoY = pos.y;
+                if (pos.item.customX !== null) pos.x = pos.item.customX;
+                if (pos.item.customY !== null) pos.y = pos.item.customY;
+
+                const inputX = document.getElementById(`posX-${idx}`);
+                const inputY = document.getElementById(`posY-${idx}`);
+                if (inputX) inputX.placeholder = autoX;
+                if (inputY) inputY.placeholder = autoY;
+
+                // 수동 위치가 기존 캔버스 범위를 넘어가면 자동 크기 확장
+                if (pos.x + pos.item.width + margin > totalWidth) {
+                    totalWidth = pos.x + pos.item.width + margin;
+                }
+                if (pos.y + pos.item.height + margin > totalHeight) {
+                    totalHeight = pos.y + pos.item.height + margin;
+                }
+            });
+
+            // 캔버스 크기 설정 및 초기화 (수동 입력값이 있으면 반영하여 오른쪽/아래로 확장)
+            const autoWidth = Math.max(1, totalWidth);
+            const autoHeight = Math.max(1, totalHeight);
+            const userW = parseInt(customWidthInput.value, 10);
+            const userH = parseInt(customHeightInput.value, 10);
+
+            const finalWidth = (!isNaN(userW) && userW > 0) ? userW : autoWidth;
+            const finalHeight = (!isNaN(userH) && userH > 0) ? userH : autoHeight;
+
+            customWidthInput.placeholder = autoWidth;
+            customHeightInput.placeholder = autoHeight;
+
+            spriteCanvas.width = finalWidth;
+            spriteCanvas.height = finalHeight;
+            ctx.clearRect(0, 0, spriteCanvas.width, spriteCanvas.height);
+
+            // 이미지 그리기 (좌상단 기준이므로 캔버스가 커지면 오른쪽/아래로 확장됨)
+            positions.forEach(pos => {
+                ctx.drawImage(pos.item.img, pos.x, pos.y);
+            });
+
+            canvasSize.textContent = `${finalWidth} × ${finalHeight} px`;
+            applyZoom();
+
+            // CSS 코드 생성
+            const fileName = (spriteFileName.value.trim() || 'sprite-sheet') + '.png';
+            let css = `/* 스프라이트 공통 클래스 */\n`;
+            css += `.sprite {\n`;
+            css += `    display: inline-block;\n`;
+            css += `    background-image: url('${fileName}');\n`;
+            css += `    background-repeat: no-repeat;\n`;
+            css += `}\n\n`;
+            css += `/* 개별 이미지 좌표 */\n`;
+
+            positions.forEach((pos, idx) => {
+                const { item, x, y } = pos;
+                const posX = x === 0 ? '0' : `-${x}px`;
+                const posY = y === 0 ? '0' : `-${y}px`;
+                css += `.sprite-${item.className} {\n`;
+                css += `    width: ${item.width}px;\n`;
+                css += `    height: ${item.height}px;\n`;
+                css += `    background-position: ${posX} ${posY};\n`;
+                css += `}\n`;
+            });
+
+            cssOutput.value = css;
+        }
+
+        // --- PNG 다운로드 ---
+        downloadBtn.addEventListener('click', () => {
+            if (imagesData.length === 0) return;
+            const fileName = (spriteFileName.value.trim() || 'sprite-sheet') + '.png';
+            const link = document.createElement('a');
+            link.download = fileName;
+            link.href = spriteCanvas.toDataURL('image/png');
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast(`${fileName} 다운로드가 시작되었습니다.`);
+        });
+
+        // --- CSS 코드 복사 (iframe 호환 execCommand 사용) ---
+        copyCssBtn.addEventListener('click', () => {
+            if (!cssOutput.value) return;
+            cssOutput.select();
+            cssOutput.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast('CSS 코드가 클립보드에 복사되었습니다.');
+            } catch (err) {
+                showToast('복사에 실패했습니다. 직접 선택해 복사해주세요.');
+            }
+            window.getSelection().removeAllRanges();
+        });
+    </script>
+</body>
+</html>
