@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Figma 2x 이미지 DPI 변환기 (144 → 72)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans KR -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+        }
+        /* 드래그 오버 시 부드러운 효과 */
+        .drag-active {
+            border-color: #3b82f6 !important;
+            background-color: rgba(59, 130, 246, 0.08) !important;
+            transform: scale(1.01);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col items-center py-8 px-4 sm:px-6 lg:px-8">
+
+    <!-- 헤더 영역 -->
+    <header class="w-full max-w-3xl text-center mb-8">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-200 mb-4">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+            DPI 변환기 <span class="text-blue-600">144 → 72</span>
+        </h1>
+        <p class="mt-2 text-sm sm:text-base text-slate-500">
+            피그마에서 2배(2x)로 Export한 PNG/JPG 이미지의 해상도(DPI) 메타데이터를 72로 간편하게 변환합니다.
+        </p>
+    </header>
+
+    <!-- 메인 컨텐츠 카드 -->
+    <main class="w-full max-w-3xl bg-white rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-100 p-5 sm:p-8">
+
+        <!-- 변환 안내 배너 -->
+        <div class="mb-6 bg-blue-50/70 rounded-2xl p-4 sm:p-5 border border-blue-100">
+            <p class="text-xs sm:text-sm text-blue-700 flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span>픽셀 크기와 화질은 그대로 유지하면서 파일 헤더의 DPI 정보만 <strong>72 DPI</strong>로 무손실 수정합니다.</span>
+            </p>
+        </div>
+
+        <!-- 파일 드래그 앤 드롭 영역 -->
+        <div id="dropZone" class="relative border-2 border-dashed border-slate-300 rounded-2xl p-8 sm:p-12 text-center cursor-pointer transition-all hover:border-blue-400 hover:bg-slate-50/70">
+            <input type="file" id="fileInput" accept="image/png, image/jpeg" multiple class="hidden">
+            <div class="flex flex-col items-center justify-center pointer-events-none">
+                <div class="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mb-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                    </svg>
+                </div>
+                <p class="text-sm sm:text-base font-semibold text-slate-700">
+                    이미지를 여기로 드래그하거나 <span class="text-blue-600 underline">클릭해서 선택</span>하세요
+                </p>
+                <p class="text-xs text-slate-400 mt-1">
+                    지원 형식: PNG, JPG/JPEG (여러 장 동시 변환 가능)
+                </p>
+            </div>
+        </div>
+
+        <!-- 알림 메시지 박스 (alert 대체) -->
+        <div id="toast" class="hidden mt-4 px-4 py-3 rounded-xl text-sm font-medium flex items-center justify-between transition-all">
+            <span id="toastMessage"></span>
+            <button onclick="document.getElementById('toast').classList.add('hidden')" class="text-current opacity-70 hover:opacity-100 ml-3">✕</button>
+        </div>
+
+        <!-- 변환 결과 리스트 영역 -->
+        <div id="resultSection" class="hidden mt-8">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    변환된 이미지 목록
+                    <span id="fileCount" class="px-2 py-0.5 text-xs bg-blue-100 text-blue-700 rounded-full">0</span>
+                </h3>
+                <button id="clearAllBtn" class="text-xs font-medium text-slate-500 hover:text-red-500 transition-colors">
+                    목록 비우기
+                </button>
+            </div>
+
+            <div id="fileList" class="space-y-3">
+                <!-- JS로 아이템이 추가됨 -->
+            </div>
+        </div>
+
+    </main>
+
+    <!-- 하단 안내 -->
+    <footer class="w-full max-w-3xl text-center mt-6 text-xs text-slate-400">
+        모든 변환은 서버로 전송되지 않고 사용자의 브라우저 안에서 안전하게 처리됩니다.
+    </footer>
+
+    <script>
+        // ==========================================
+        // 상태 관리
+        // ==========================================
+        const processedFiles = [];
+
+        // DOM 요소 참조
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const resultSection = document.getElementById('resultSection');
+        const fileList = document.getElementById('fileList');
+        const fileCount = document.getElementById('fileCount');
+        const clearAllBtn = document.getElementById('clearAllBtn');
+
+        // ==========================================
+        // 알림 표시 함수 (alert 대체)
+        // ==========================================
+        function showToast(message, type = 'error') {
+            const toast = document.getElementById('toast');
+            const toastMessage = document.getElementById('toastMessage');
+            toastMessage.textContent = message;
+            toast.className = `mt-4 px-4 py-3 rounded-xl text-sm font-medium flex items-center justify-between transition-all ${
+                type === 'error'
+                    ? 'bg-red-50 text-red-700 border border-red-200'
+                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+            }`;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 4000);
+        }
+
+        // ==========================================
+        // 파일 업로드 및 드래그 앤 드롭 이벤트
+        // ==========================================
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drag-active');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drag-active');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-active');
+            if (e.dataTransfer.files.length > 0) {
+                handleFiles(e.dataTransfer.files);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFiles(e.target.files);
+                fileInput.value = ''; // 같은 파일 재선택 가능하도록 초기화
+            }
+        });
+
+        clearAllBtn.addEventListener('click', () => {
+            processedFiles.length = 0;
+            fileList.innerHTML = '';
+            fileCount.textContent = '0';
+            resultSection.classList.add('hidden');
+        });
+
+        // ==========================================
+        // 파일 처리 메인 로직
+        // ==========================================
+        async function handleFiles(files) {
+            const validFiles = Array.from(files).filter(file =>
+                file.type === 'image/png' || file.type === 'image/jpeg'
+            );
+
+            if (validFiles.length === 0) {
+                showToast('PNG 또는 JPG 이미지 파일만 업로드할 수 있습니다.', 'error');
+                return;
+            }
+
+            let successCount = 0;
+            for (const file of validFiles) {
+                try {
+                    const result = await processImageFile(file);
+                    processedFiles.push(result);
+                    renderFileItem(result);
+                    successCount++;
+                } catch (err) {
+                    console.error('이미지 변환 오류:', err);
+                    showToast(`${file.name} 변환 중 오류가 발생했습니다.`, 'error');
+                }
+            }
+
+            if (successCount > 0) {
+                resultSection.classList.remove('hidden');
+                fileCount.textContent = processedFiles.length;
+                showToast(`${successCount}개의 이미지가 72 DPI로 변환되었습니다.`, 'success');
+            }
+        }
+
+        /**
+         * 이미지 파일의 DPI를 72로 변환 (필요 시 1/2 리사이즈)
+         */
+        async function processImageFile(file) {
+            const isPng = file.type === 'image/png';
+            const arrayBuffer = await file.arrayBuffer();
+            const originalInfo = getImageDimensionsAndDpi(arrayBuffer, isPng);
+
+            let finalBlob;
+            let newWidth = originalInfo.width;
+            let newHeight = originalInfo.height;
+
+            if (currentMode === 'resize') {
+                // 캔버스로 1/2 크기 축소 후 다시 ArrayBuffer로 받아 72 DPI 주입
+                const resizedResult = await resizeImageHalf(file);
+                newWidth = resizedResult.width;
+                newHeight = resizedResult.height;
+                const resizedBuffer = await resizedResult.blob.arrayBuffer();
+                finalBlob = setDpiInBuffer(resizedBuffer, isPng, 72);
+            } else {
+                // 무손실 DPI 메타데이터만 72로 수정
+                finalBlob = setDpiInBuffer(arrayBuffer, isPng, 72);
+            }
+
+            const downloadUrl = URL.createObjectURL(finalBlob);
+            const ext = isPng ? '.png' : '.jpg';
+            const baseName = file.name.replace(/\.[^/.]+$/, '');
+            const newFileName = currentMode === 'resize' ? `${baseName}_72dpi_half${ext}` : `${baseName}_72dpi${ext}`;
+
+            return {
+                id: Date.now() + Math.random(),
+                originalName: file.name,
+                newFileName,
+                originalDpi: originalInfo.dpi ? Math.round(originalInfo.dpi) : '알 수 없음',
+                newDpi: 72,
+                originalSize: `${originalInfo.width}×${originalInfo.height}`,
+                newSize: `${newWidth}×${newHeight}`,
+                fileSize: formatBytes(finalBlob.size),
+                url: downloadUrl
+            };
+        }
+
+        /**
+         * 이미지 파일의 DPI를 72로 무손실 변환
+         */
+        async function processImageFile(file) {
+            const isPng = file.type === 'image/png';
+            const arrayBuffer = await file.arrayBuffer();
+            const originalInfo = getImageDimensionsAndDpi(arrayBuffer, isPng);
+
+            // 무손실 DPI 메타데이터만 72로 수정
+            const finalBlob = setDpiInBuffer(arrayBuffer, isPng, 72);
+
+            const downloadUrl = URL.createObjectURL(finalBlob);
+            const ext = isPng ? '.png' : '.jpg';
+            const baseName = file.name.replace(/\.[^/.]+$/, '');
+            const newFileName = `${baseName}_72dpi${ext}`;
+
+            return {
+                id: Date.now() + Math.random(),
+                originalName: file.name,
+                newFileName,
+                originalDpi: originalInfo.dpi ? Math.round(originalInfo.dpi) : '알 수 없음',
+                newDpi: 72,
+                size: `${originalInfo.width}×${originalInfo.height}`,
+                fileSize: formatBytes(finalBlob.size),
+                url: downloadUrl
+            };
+        }
+
+        // ==========================================
+        // 바이너리 레벨 DPI 읽기 및 수정 로직 (PNG / JPEG)
+        // ==========================================
+        function getImageDimensionsAndDpi(buffer, isPng) {
+            const view = new DataView(buffer);
+            let width = 0, height = 0, dpi = null;
+
+            if (isPng) {
+                // PNG 시그니처 확인 후 청크 순회
+                let offset = 8;
+                while (offset < view.byteLength) {
+                    const length = view.getUint32(offset);
+                    const type = String.fromCharCode(
+                        view.getUint8(offset + 4),
+                        view.getUint8(offset + 5),
+                        view.getUint8(offset + 6),
+                        view.getUint8(offset + 7)
+                    );
+                    if (type === 'IHDR') {
+                        width = view.getUint32(offset + 8);
+                        height = view.getUint32(offset + 12);
+                    } else if (type === 'pHYs') {
+                        const ppuX = view.getUint32(offset + 8);
+                        const unit = view.getUint8(offset + 16);
+                        if (unit === 1) { // meter 기준
+                            dpi = ppuX * 0.0254;
+                        }
+                    }
+                    offset += 12 + length;
+                }
+            } else {
+                // JPEG 마커 순회
+                let offset = 2;
+                while (offset < view.byteLength) {
+                    if (view.getUint8(offset) !== 0xFF) break;
+                    const marker = view.getUint8(offset + 1);
+                    if (marker === 0xDA) break; // SOS 마커 도달 시 종료
+                    const length = view.getUint16(offset + 2);
+
+                    // JFIF (APP0)에서 DPI 읽기
+                    if (marker === 0xE0 && length >= 14) {
+                        const units = view.getUint8(offset + 11);
+                        const xDensity = view.getUint16(offset + 12);
+                        if (units === 1) dpi = xDensity; // DPI
+                        else if (units === 2) dpi = xDensity * 2.54; // DPCM -> DPI
+                    }
+                    // SOF0 / SOF2에서 크기 읽기
+                    if ((marker === 0xC0 || marker === 0xC2) && length >= 7) {
+                        height = view.getUint16(offset + 5);
+                        width = view.getUint16(offset + 7);
+                    }
+                    offset += 2 + length;
+                }
+            }
+            return { width, height, dpi };
+        }
+
+        function setDpiInBuffer(buffer, isPng, targetDpi) {
+            if (isPng) {
+                return new Blob([setPngDpi(buffer, targetDpi)], { type: 'image/png' });
+            } else {
+                return new Blob([setJpegDpi(buffer, targetDpi)], { type: 'image/jpeg' });
+            }
+        }
+
+        // PNG pHYs 청크 수정 또는 삽입
+        function setPngDpi(buffer, dpi) {
+            const ppm = Math.round(dpi / 0.0254); // 72 DPI ≈ 2835 pixels/meter
+            const src = new Uint8Array(buffer);
+            const view = new DataView(buffer);
+
+            // pHYs 청크 생성 (길이 4 + 타입 4 + 데이터 9 + CRC 4 = 21바이트)
+            const physChunk = new Uint8Array(21);
+            const physView = new DataView(physChunk.buffer);
+            physView.setUint32(0, 9); // 데이터 길이
+            physChunk[4] = 0x70; // 'p'
+            physChunk[5] = 0x48; // 'H'
+            physChunk[6] = 0x59; // 'Y'
+            physChunk[7] = 0x73; // 's'
+            physView.setUint32(8, ppm); // X pixels per unit
+            physView.setUint32(12, ppm); // Y pixels per unit
+            physChunk[16] = 1; // unit = meter
+
+            const crc = crc32(physChunk.subarray(4, 17));
+            physView.setUint32(17, crc);
+
+            // 기존 pHYs 청크가 있는지 확인
+            let offset = 8;
+            let insertPos = 8;
+            let physStart = -1;
+            let physEnd = -1;
+
+            while (offset < view.byteLength) {
+                const length = view.getUint32(offset);
+                const type = String.fromCharCode(src[offset + 4], src[offset + 5], src[offset + 6], src[offset + 7]);
+                if (type === 'IHDR') {
+                    insertPos = offset + 12 + length;
+                } else if (type === 'pHYs') {
+                    physStart = offset;
+                    physEnd = offset + 12 + length;
+                    break;
+                }
+                offset += 12 + length;
+            }
+
+            if (physStart !== -1) {
+                // 기존 pHYs 교체
+                const out = new Uint8Array(src.length - (physEnd - physStart) + physChunk.length);
+                out.set(src.subarray(0, physStart), 0);
+                out.set(physChunk, physStart);
+                out.set(src.subarray(physEnd), physStart + physChunk.length);
+                return out;
+            } else {
+                // IHDR 바로 뒤에 pHYs 삽입
+                const out = new Uint8Array(src.length + physChunk.length);
+                out.set(src.subarray(0, insertPos), 0);
+                out.set(physChunk, insertPos);
+                out.set(src.subarray(insertPos), insertPos + physChunk.length);
+                return out;
+            }
+        }
+
+        // JPEG JFIF 헤더 DPI 수정
+        function setJpegDpi(buffer, dpi) {
+            const src = new Uint8Array(buffer.slice(0));
+            const view = new DataView(src.buffer);
+
+            // JFIF APP0 (FF E0) 검색
+            if (src[0] === 0xFF && src[1] === 0xD8 && src[2] === 0xFF && src[3] === 0xE0) {
+                view.setUint8(13, 1); // units = dots per inch
+                view.setUint16(14, dpi); // X density
+                view.setUint16(16, dpi); // Y density
+                return src;
+            }
+
+            // JFIF 헤더가 없는 경우 SOI(FF D8) 바로 뒤에 추가
+            const jfif = new Uint8Array([
+                0xFF, 0xE0, 0x00, 0x10,
+                0x4A, 0x46, 0x49, 0x46, 0x00, // "JFIF\0"
+                0x01, 0x01, // version 1.1
+                0x01, // units = DPI
+                (dpi >> 8) & 0xFF, dpi & 0xFF, // X density
+                (dpi >> 8) & 0xFF, dpi & 0xFF, // Y density
+                0x00, 0x00 // thumbnail
+            ]);
+            const out = new Uint8Array(src.length + jfif.length);
+            out.set(src.subarray(0, 2), 0);
+            out.set(jfif, 2);
+            out.set(src.subarray(2), 2 + jfif.length);
+            return out;
+        }
+
+        // PNG 청크용 CRC32 계산기
+        function crc32(bytes) {
+            let crc = -1;
+            for (let i = 0; i < bytes.length; i++) {
+                crc ^= bytes[i];
+                for (let j = 0; j < 8; j++) {
+                    crc = (crc >>> 1) ^ ((crc & 1) ? 0xEDB88320 : 0);
+                }
+            }
+            return (crc ^ -1) >>> 0;
+        }
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+        }
+
+        // ==========================================
+        // 결과 카드 렌더링
+        // ==========================================
+        function renderFileItem(item) {
+            const el = document.createElement('div');
+            el.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl border border-slate-200 bg-white hover:border-blue-300 hover:shadow-sm transition-all';
+            el.innerHTML = `
+                <div class="flex items-center gap-3.5 min-w-0">
+                    <img src="${item.url}" alt="${item.newFileName}" class="w-12 h-12 rounded-xl object-cover border border-slate-200 bg-slate-100 shrink-0">
+                    <div class="min-w-0">
+                        <p class="text-sm font-semibold text-slate-800 truncate">${item.newFileName}</p>
+                        <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-xs text-slate-500">
+                            <span class="inline-flex items-center gap-1">
+                                <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${item.originalDpi} DPI</span>
+                                <span>→</span>
+                                <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">${item.newDpi} DPI</span>
+                            </span>
+                            <span>•</span>
+                            <span>크기: <strong>${item.size}</strong></span>
+                            <span>•</span>
+                            <span>${item.fileSize}</span>
+                        </div>
+                    </div>
+                </div>
+                <a href="${item.url}" download="${item.newFileName}" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-blue-600 text-white text-xs font-semibold transition-colors shrink-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    다운로드
+                </a>
+            `;
+            fileList.prepend(el);
+        }
+    </script>
+</body>
+</html>
