@@ -99,7 +99,7 @@
 
             <!-- 배치 설정 카드 -->
             <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
-                <h2 class="text-sm font-bold text-slate-800 border-b border-slate-100 pb-2">배치 및 여백 설정</h2>
+                <h2 class="text-sm font-bold text-slate-800 border-b border-slate-100 pb-2">배치 설정</h2>
                 
                 <!-- 배치 방향 -->
                 <div>
@@ -118,24 +118,6 @@
                         <span id="gridColsVal" class="text-xs font-bold text-indigo-600">4</span>
                     </div>
                     <input type="range" id="gridCols" min="1" max="15" value="4" class="w-full accent-indigo-600">
-                </div>
-
-                <!-- 이미지 간격 (Padding) -->
-                <div>
-                    <div class="flex justify-between items-center mb-1">
-                        <label for="paddingRange" class="text-xs font-medium text-slate-600">이미지 사이 간격 (Padding)</label>
-                        <span id="paddingVal" class="text-xs font-bold text-indigo-600">0px</span>
-                    </div>
-                    <input type="range" id="paddingRange" min="0" max="50" value="0" class="w-full accent-indigo-600">
-                </div>
-
-                <!-- 외곽 여백 (Margin) -->
-                <div>
-                    <div class="flex justify-between items-center mb-1">
-                        <label for="marginRange" class="text-xs font-medium text-slate-600">외곽 여백 (Margin)</label>
-                        <span id="marginVal" class="text-xs font-bold text-indigo-600">0px</span>
-                    </div>
-                    <input type="range" id="marginRange" min="0" max="50" value="0" class="w-full accent-indigo-600">
                 </div>
 
                 <!-- 캔버스 크기 수동 조절 (오른쪽/아래로 확장) -->
@@ -262,10 +244,6 @@
         const gridColsContainer = document.getElementById('gridColsContainer');
         const gridCols = document.getElementById('gridCols');
         const gridColsVal = document.getElementById('gridColsVal');
-        const paddingRange = document.getElementById('paddingRange');
-        const paddingVal = document.getElementById('paddingVal');
-        const marginRange = document.getElementById('marginRange');
-        const marginVal = document.getElementById('marginVal');
         const customWidthInput = document.getElementById('customWidth');
         const customHeightInput = document.getElementById('customHeight');
         const resetSizeBtn = document.getElementById('resetSizeBtn');
@@ -410,14 +388,6 @@
             gridColsVal.textContent = gridCols.value;
             generateSprite();
         });
-        paddingRange.addEventListener('input', () => {
-            paddingVal.textContent = `${paddingRange.value}px`;
-            generateSprite();
-        });
-        marginRange.addEventListener('input', () => {
-            marginVal.textContent = `${marginRange.value}px`;
-            generateSprite();
-        });
         customWidthInput.addEventListener('input', () => {
             generateSprite();
         });
@@ -557,8 +527,6 @@
         function generateSprite() {
             if (imagesData.length === 0) return;
 
-            const padding = parseInt(paddingRange.value, 10);
-            const margin = parseInt(marginRange.value, 10);
             const cols = parseInt(gridCols.value, 10);
 
             let positions = [];
@@ -566,26 +534,26 @@
             let totalHeight = 0;
 
             if (currentLayout === 'horizontal') {
-                let currentX = margin;
+                let currentX = 0;
                 let maxHeight = 0;
                 imagesData.forEach(item => {
-                    positions.push({ item, x: currentX, y: margin });
-                    currentX += item.width + padding;
+                    positions.push({ item, x: currentX, y: 0 });
+                    currentX += item.width;
                     if (item.height > maxHeight) maxHeight = item.height;
                 });
-                totalWidth = currentX - padding + margin;
-                totalHeight = maxHeight + margin * 2;
+                totalWidth = currentX;
+                totalHeight = maxHeight;
             } 
             else if (currentLayout === 'vertical') {
-                let currentY = margin;
+                let currentY = 0;
                 let maxWidth = 0;
                 imagesData.forEach(item => {
-                    positions.push({ item, x: margin, y: currentY });
-                    currentY += item.height + padding;
+                    positions.push({ item, x: 0, y: currentY });
+                    currentY += item.height;
                     if (item.width > maxWidth) maxWidth = item.width;
                 });
-                totalWidth = maxWidth + margin * 2;
-                totalHeight = currentY - padding + margin;
+                totalWidth = maxWidth;
+                totalHeight = currentY;
             } 
             else if (currentLayout === 'grid') {
                 // 각 열의 최대 너비와 각 행의 최대 높이 계산
@@ -601,21 +569,21 @@
                 });
 
                 // 좌표 계산
-                let currentY = margin;
+                let currentY = 0;
                 for (let r = 0; r < rowCount; r++) {
-                    let currentX = margin;
+                    let currentX = 0;
                     for (let c = 0; c < cols; c++) {
                         const idx = r * cols + c;
                         if (idx < imagesData.length) {
                             positions.push({ item: imagesData[idx], x: currentX, y: currentY });
                         }
-                        currentX += colWidths[c] + padding;
+                        currentX += colWidths[c];
                     }
-                    currentY += rowHeights[r] + padding;
+                    currentY += rowHeights[r];
                 }
 
-                totalWidth = colWidths.reduce((sum, w) => sum + w, 0) + padding * Math.max(0, cols - 1) + margin * 2;
-                totalHeight = rowHeights.reduce((sum, h) => sum + h, 0) + padding * Math.max(0, rowCount - 1) + margin * 2;
+                totalWidth = colWidths.reduce((sum, w) => sum + w, 0);
+                totalHeight = rowHeights.reduce((sum, h) => sum + h, 0);
             }
 
             // 개별 이미지의 수동 위치(customX, customY) 적용 및 placeholder 갱신
@@ -631,11 +599,11 @@
                 if (inputY) inputY.placeholder = autoY;
 
                 // 수동 위치가 기존 캔버스 범위를 넘어가면 자동 크기 확장
-                if (pos.x + pos.item.width + margin > totalWidth) {
-                    totalWidth = pos.x + pos.item.width + margin;
+                if (pos.x + pos.item.width > totalWidth) {
+                    totalWidth = pos.x + pos.item.width;
                 }
-                if (pos.y + pos.item.height + margin > totalHeight) {
-                    totalHeight = pos.y + pos.item.height + margin;
+                if (pos.y + pos.item.height > totalHeight) {
+                    totalHeight = pos.y + pos.item.height;
                 }
             });
 
