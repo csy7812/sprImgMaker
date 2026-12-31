@@ -38,13 +38,20 @@
             background-size: 20px 20px;
             background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
         }
+        .checkerboard-sm {
+            background-image: linear-gradient(45deg, #cbd5e1 25%, #f8fafc 25%),
+                              linear-gradient(-45deg, #cbd5e1 25%, #f8fafc 25%),
+                              linear-gradient(45deg, #f8fafc 75%, #cbd5e1 75%),
+                              linear-gradient(-45deg, #f8fafc 75%, #cbd5e1 75%);
+            background-size: 12px 12px;
+            background-position: 0 0, 0 6px, 6px -6px, -6px 0px;
+        }
         #canvas-container {
             cursor: crosshair;
         }
-        .active-slot {
-            ring-width: 3px;
-            --tw-ring-color: #3b82f6;
-            border-color: #3b82f6;
+        #image-canvas.pixelated {
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
         }
     </style>
 </head>
@@ -81,15 +88,33 @@
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
                     <!-- 캔버스 툴바 -->
                     <div class="px-4 py-3 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex items-center space-x-2 text-sm text-slate-600">
-                            <span class="inline-flex items-center px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 font-medium text-xs border border-blue-100">
+                        <div class="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+                            <span id="picking-badge" class="inline-flex items-center px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 font-medium text-xs border border-blue-100 transition-colors">
                                 <span id="picking-indicator" class="w-2 h-2 rounded-full bg-blue-500 mr-1.5 animate-pulse"></span>
-                                현재 선택 대상: <strong id="picking-target-text" class="ml-1">텍스트 색상 (FG)</strong>
+                                선택 대상: <strong id="picking-target-text" class="ml-1">텍스트 색상 (FG)</strong>
                             </span>
+                            <label class="inline-flex items-center space-x-1.5 text-xs text-slate-600 cursor-pointer select-none px-1.5 py-1 rounded-md hover:bg-slate-100" title="클릭 후 텍스트(FG) ↔ 배경(BG) 슬롯을 자동으로 전환합니다">
+                                <input type="checkbox" id="auto-switch-toggle" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                <span>자동 전환</span>
+                            </label>
                         </div>
-                        <div class="text-xs text-slate-400 flex items-center">
-                            <i data-lucide="info" class="w-3.5 h-3.5 mr-1"></i>
-                            이미지를 클릭하거나 Ctrl+V로 붙여넣으세요
+
+                        <!-- 줌 컨트롤 (이미지 로드 후 활성화) -->
+                        <div id="zoom-controls" class="hidden items-center space-x-1 bg-white border border-slate-200 rounded-lg p-0.5">
+                            <button type="button" id="zoom-out-btn" class="p-1 text-slate-600 hover:bg-slate-100 rounded transition disabled:opacity-40" title="축소">
+                                <i data-lucide="zoom-out" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button type="button" id="zoom-fit-btn" class="px-2 py-0.5 text-[11px] font-mono font-semibold text-slate-700 hover:bg-slate-100 rounded transition" title="영역에 맞추기">
+                                맞춤
+                            </button>
+                            <button type="button" id="zoom-in-btn" class="p-1 text-slate-600 hover:bg-slate-100 rounded transition disabled:opacity-40" title="확대">
+                                <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+
+                        <div id="canvas-hint" class="text-xs text-slate-400 flex items-center">
+                            <i data-lucide="info" class="w-3.5 h-3.5 mr-1 shrink-0"></i>
+                            <span>이미지를 클릭하거나 Ctrl+V로 붙여넣으세요</span>
                         </div>
                     </div>
 
@@ -102,28 +127,27 @@
                             </div>
                             <h3 class="text-base font-bold text-slate-900 mb-1">이미지를 불러오세요</h3>
                             <p class="text-sm text-slate-500 mb-4">파일을 이곳에 드래그 앤 드롭하거나,<br>스크린샷을 복사 후 <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-xs font-mono">Ctrl+V</kbd> 하세요.</p>
-                            <button onclick="document.getElementById('image-upload').click()" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2.5 rounded-xl transition shadow-sm w-full mb-2">
+                            <button type="button" onclick="document.getElementById('image-upload').click()" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2.5 rounded-xl transition shadow-sm w-full">
                                 내 컴퓨터에서 선택
-                            </button>
-                            <button id="load-sample-btn" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-medium px-4 py-2 rounded-xl transition w-full">
-                                샘플 이미지로 테스트하기
                             </button>
                         </div>
 
                         <!-- 실제 이미지 캔버스 -->
-                        <div id="canvas-container" class="hidden relative inline-block shadow-md rounded overflow-hidden">
-                            <canvas id="image-canvas" class="block max-w-full h-auto"></canvas>
+                        <div id="canvas-container" class="hidden relative inline-block shadow-md rounded overflow-hidden shrink-0">
+                            <canvas id="image-canvas" class="block"></canvas>
                         </div>
+                    </div>
 
-                        <!-- 돋보기(루페) 프리뷰 -->
-                        <div id="magnifier" class="hidden fixed pointer-events-none z-50 w-28 h-28 rounded-full border-4 border-white shadow-xl overflow-hidden bg-slate-900">
-                            <canvas id="magnifier-canvas" width="112" height="112" class="w-full h-full"></canvas>
-                            <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-                                <div class="w-2 h-2 border border-red-500 bg-transparent shadow-sm"></div>
-                            </div>
-                            <div id="magnifier-hex" class="absolute bottom-1 inset-x-0 text-center text-[10px] font-mono font-bold text-white bg-black/60 py-0.5">
-                                #000000
-                            </div>
+                    <!-- 하단 상태 바 (이미지 정보 / 좌표 / 단축키) -->
+                    <div class="px-4 py-2 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <div class="flex items-center space-x-3 font-mono">
+                            <span id="image-size-info">이미지 없음</span>
+                            <span id="cursor-pos-info" class="hidden">x: -, y: -</span>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span>단축키:</span>
+                            <span><kbd class="px-1 py-0.5 bg-white border border-slate-200 rounded font-mono text-[10px]">1</kbd> 텍스트</span>
+                            <span><kbd class="px-1 py-0.5 bg-white border border-slate-200 rounded font-mono text-[10px]">2</kbd> 배경</span>
                         </div>
                     </div>
                 </div>
@@ -139,70 +163,71 @@
                             <i data-lucide="palette" class="w-4 h-4 mr-2 text-slate-500"></i>
                             선택된 색상
                         </h2>
-                        <button id="swap-colors-btn" class="text-xs font-medium text-blue-600 hover:text-blue-700 hover:bg-blue-50 px-2.5 py-1.5 rounded-lg transition flex items-center">
-                            <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 mr-1"></i>
-                            색상 반전
-                        </button>
                     </div>
 
                     <div class="grid grid-cols-2 gap-3">
                         <!-- 전경색(텍스트) 슬롯 -->
-                        <div id="slot-fg" class="cursor-pointer rounded-xl border-2 border-blue-500 p-3 transition-all ring-2 ring-blue-100 bg-white" onclick="setActiveSlot('fg')">
+                        <div id="slot-fg" role="button" tabindex="0" aria-pressed="true" class="cursor-pointer rounded-xl border-2 border-blue-500 p-3 transition-all ring-2 ring-blue-100 bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
                             <div class="flex items-center justify-between mb-2">
                                 <span class="text-xs font-bold text-slate-700">텍스트 (FG)</span>
                                 <span id="badge-fg" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">선택중</span>
                             </div>
                             <div class="flex items-center space-x-2 mb-2">
                                 <div id="swatch-fg" class="w-10 h-10 rounded-lg border border-slate-200 shadow-inner shrink-0" style="background-color: #1E293B;"></div>
-                                <input type="color" id="picker-fg" value="#1E293B" class="w-0 h-0 opacity-0 absolute" onchange="manualColorChange('fg', this.value)">
+                                <input type="color" id="picker-fg" value="#1E293B" tabindex="-1" aria-hidden="true" class="w-0 h-0 opacity-0 absolute pointer-events-none">
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center">
-                                        <input type="text" id="hex-fg" value="#1E293B" class="w-full text-sm font-mono font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5 focus:outline-none focus:border-blue-500" maxlength="7">
+                                        <input type="text" id="hex-fg" value="#1E293B" aria-label="텍스트 HEX 색상" class="w-full text-sm font-mono font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5 focus:outline-none focus:border-blue-500" maxlength="11">
                                     </div>
                                     <div id="rgb-fg" class="text-[10px] text-slate-500 font-mono mt-0.5 truncate">rgb(30, 41, 59)</div>
                                 </div>
                             </div>
                             <div class="flex space-x-1">
-                                <button onclick="event.stopPropagation(); copyColor('fg')" class="flex-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 py-1 rounded transition">복사</button>
-                                <button onclick="event.stopPropagation(); document.getElementById('picker-fg').click()" class="flex-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 py-1 rounded transition">수정</button>
+                                <button type="button" data-copy-slot="fg" class="flex-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 py-1 rounded transition">복사</button>
+                                <button type="button" data-edit-slot="fg" class="flex-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 py-1 rounded transition">수정</button>
                             </div>
                         </div>
 
                         <!-- 배경색(BG) 슬롯 -->
-                        <div id="slot-bg" class="cursor-pointer rounded-xl border-2 border-slate-200 p-3 transition-all bg-white hover:border-slate-300" onclick="setActiveSlot('bg')">
+                        <div id="slot-bg" role="button" tabindex="0" aria-pressed="false" class="cursor-pointer rounded-xl border-2 border-slate-200 hover:border-slate-300 p-3 transition-all bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
                             <div class="flex items-center justify-between mb-2">
                                 <span class="text-xs font-bold text-slate-700">배경 (BG)</span>
-                                <span id="badge-bg" class="hidden text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">선택중</span>
+                                <span id="badge-bg" class="hidden text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">선택중</span>
                             </div>
                             <div class="flex items-center space-x-2 mb-2">
                                 <div id="swatch-bg" class="w-10 h-10 rounded-lg border border-slate-200 shadow-inner shrink-0" style="background-color: #FFFFFF;"></div>
-                                <input type="color" id="picker-bg" value="#FFFFFF" class="w-0 h-0 opacity-0 absolute" onchange="manualColorChange('bg', this.value)">
+                                <input type="color" id="picker-bg" value="#FFFFFF" tabindex="-1" aria-hidden="true" class="w-0 h-0 opacity-0 absolute pointer-events-none">
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center">
-                                        <input type="text" id="hex-bg" value="#FFFFFF" class="w-full text-sm font-mono font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5 focus:outline-none focus:border-blue-500" maxlength="7">
+                                        <input type="text" id="hex-bg" value="#FFFFFF" aria-label="배경 HEX 색상" class="w-full text-sm font-mono font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5 focus:outline-none focus:border-indigo-500" maxlength="11">
                                     </div>
                                     <div id="rgb-bg" class="text-[10px] text-slate-500 font-mono mt-0.5 truncate">rgb(255, 255, 255)</div>
                                 </div>
                             </div>
                             <div class="flex space-x-1">
-                                <button onclick="event.stopPropagation(); copyColor('bg')" class="flex-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 py-1 rounded transition">복사</button>
-                                <button onclick="event.stopPropagation(); document.getElementById('picker-bg').click()" class="flex-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 py-1 rounded transition">수정</button>
+                                <button type="button" data-copy-slot="bg" class="flex-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 py-1 rounded transition">복사</button>
+                                <button type="button" data-edit-slot="bg" class="flex-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 py-1 rounded transition">수정</button>
                             </div>
                         </div>
                     </div>
+
+                    <p id="alpha-notice" class="hidden mt-3 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                        반투명 픽셀은 흰색(#FFFFFF) 배경 기준으로 합성해 계산했습니다.
+                    </p>
                 </div>
 
                 <!-- 2. 명도 대비 결과 카드 -->
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
                     <div class="flex items-center justify-between mb-3">
                         <h2 class="text-sm font-bold text-slate-900">명도 대비율 (Contrast Ratio)</h2>
-                        <span id="overall-badge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">매우 우수</span>
+                        <span id="overall-badge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">적합 (AA)</span>
                     </div>
 
-                    <div class="flex items-baseline space-x-2 mb-5">
-                        <span id="contrast-ratio" class="text-5xl font-extrabold tracking-tight text-slate-900">13.86</span>
+                    <div class="flex items-baseline space-x-2 mb-1">
+                        <span id="contrast-ratio" class="text-5xl font-extrabold tracking-tight text-slate-900 tabular-nums">14.62</span>
                         <span class="text-2xl font-bold text-slate-400">: 1</span>
                     </div>
+                    <p class="text-[11px] text-slate-400 mb-4">판정 오차 방지를 위해 소수점 셋째 자리 버림 표시</p>
 
                     <!-- WCAG 등급 리스트 -->
                     <div class="space-y-2.5">
@@ -212,49 +237,16 @@
                                 <div class="text-xs font-bold text-slate-800">일반 텍스트 (AA)</div>
                                 <div class="text-[11px] text-slate-500">기준: 4.5 : 1 이상</div>
                             </div>
-                            <span id="wcag-aa-normal" class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-700">
-                                <i data-lucide="check-circle-2" class="w-3.5 h-3.5 mr-1"></i> PASS
-                            </span>
-                        </div>
-
-                        <!-- AAA 일반 텍스트 -->
-                        <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                            <div>
-                                <div class="text-xs font-bold text-slate-800">일반 텍스트 (AAA)</div>
-                                <div class="text-[11px] text-slate-500">기준: 7.0 : 1 이상</div>
-                            </div>
-                            <span id="wcag-aaa-normal" class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-700">
-                                <i data-lucide="check-circle-2" class="w-3.5 h-3.5 mr-1"></i> PASS
-                            </span>
+                            <span id="wcag-aa-normal" class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-700"></span>
                         </div>
 
                         <!-- AA 큰 텍스트 & UI -->
-                        <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                        <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100 gap-2">
                             <div>
-                                <div class="text-xs font-bold text-slate-800">큰 텍스트 / UI (AA)</div>
-                                <div class="text-[11px] text-slate-500">18pt 이상 · 기준: 3.0 : 1 이상</div>
+                                <div class="text-xs font-bold text-slate-800">큰 텍스트 / UI·그래픽 (AA)</div>
+                                <div class="text-[11px] text-slate-500">18pt(24px) 일반 · 14pt(18.67px) 굵게 · 기준: 3.0 : 1 이상</div>
                             </div>
-                            <span id="wcag-aa-large" class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-700">
-                                <i data-lucide="check-circle-2" class="w-3.5 h-3.5 mr-1"></i> PASS
-                            </span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 3. 실시간 미리보기 -->
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-                    <h2 class="text-sm font-bold text-slate-900 mb-3 flex items-center">
-                        <i data-lucide="eye" class="w-4 h-4 mr-2 text-slate-500"></i>
-                        실시간 가독성 미리보기
-                    </h2>
-                    <div id="preview-box" class="rounded-xl p-5 border border-slate-200 transition-colors" style="background-color: #FFFFFF; color: #1E293B;">
-                        <div class="text-xl font-bold mb-1.5 leading-snug">가독성 테스트 제목 (Large Text)</div>
-                        <p class="text-sm leading-relaxed opacity-95">
-                            웹 접근성 기준에 맞는 명도 대비는 저시력자뿐만 아니라 밝은 야외 환경에서 화면을 보는 모든 사용자에게 쾌적한 읽기 경험을 제공합니다.
-                        </p>
-                        <div class="mt-3 pt-3 border-t border-current/20 flex items-center justify-between text-xs font-semibold">
-                            <span>UI 컴포넌트 예시</span>
-                            <span class="px-2.5 py-1 rounded-md border border-current">버튼</span>
+                            <span id="wcag-aa-large" class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-700 shrink-0"></span>
                         </div>
                     </div>
                 </div>
@@ -263,22 +255,38 @@
         </div>
     </main>
 
+    <!-- 돋보기(루페) 프리뷰: body 직속으로 배치하여 overflow 클리핑 방지 -->
+    <div id="magnifier" class="hidden fixed pointer-events-none z-50 w-[128px] h-[128px] rounded-full border-4 border-white shadow-xl overflow-hidden checkerboard-sm">
+        <canvas id="magnifier-canvas" width="120" height="120" class="w-full h-full block"></canvas>
+        <div id="magnifier-hex" class="absolute bottom-0 inset-x-0 text-center text-[10px] font-mono font-bold text-white bg-black/70 py-0.5 leading-tight">
+            #000000
+        </div>
+    </div>
+
     <!-- 토스트 알림 -->
-    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg opacity-0 pointer-events-none transition-all duration-300 z-50 flex items-center space-x-2">
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg opacity-0 translate-y-2 pointer-events-none transition-all duration-300 z-50 flex items-center space-x-2">
         <i data-lucide="check" class="w-4 h-4 text-emerald-400"></i>
         <span id="toast-message">복사되었습니다.</span>
     </div>
 
     <script>
-        // Lucide 아이콘 초기화
+        // 초기 Lucide 아이콘 렌더링
         lucide.createIcons();
 
+        // 배지용 인라인 SVG (매 updateUI마다 lucide.createIcons() 재호출 방지)
+        const ICON_PASS = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 mr-1"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>';
+        const ICON_FAIL = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 mr-1"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>';
+
         // 상태 변수
-        let state = {
+        const ZOOM_LEVELS = [0, 1, 2, 3, 4]; // 0 = 영역 맞춤(fit)
+        const state = {
             fg: '#1E293B',
             bg: '#FFFFFF',
+            fgAlpha: 1,
+            bgAlpha: 1,
             activeSlot: 'fg', // 'fg' or 'bg'
-            imageLoaded: false
+            imageLoaded: false,
+            zoomIndex: 0
         };
 
         // DOM 요소 참조
@@ -288,21 +296,50 @@
         const emptyState = document.getElementById('empty-state');
         const dropZone = document.getElementById('drop-zone');
         const imageUpload = document.getElementById('image-upload');
-        const loadSampleBtn = document.getElementById('load-sample-btn');
-        
+        const autoSwitchToggle = document.getElementById('auto-switch-toggle');
+        const zoomControls = document.getElementById('zoom-controls');
+        const zoomOutBtn = document.getElementById('zoom-out-btn');
+        const zoomFitBtn = document.getElementById('zoom-fit-btn');
+        const zoomInBtn = document.getElementById('zoom-in-btn');
+        const imageSizeInfo = document.getElementById('image-size-info');
+        const cursorPosInfo = document.getElementById('cursor-pos-info');
+        const alphaNotice = document.getElementById('alpha-notice');
+
         // 돋보기 요소
         const magnifier = document.getElementById('magnifier');
         const magCanvas = document.getElementById('magnifier-canvas');
         const magCtx = magCanvas.getContext('2d');
         const magHex = document.getElementById('magnifier-hex');
 
-        // 유틸리티: HEX <-> RGB 변환 및 명도 대비 계산
-        function hexToRgb(hex) {
-            hex = hex.replace(/^#/, '');
-            if (hex.length === 3) {
+        const MAG_SIZE = 15; // 홀수 픽셀 수 (중앙 픽셀이 정확히 7번째 오프셋)
+        const MAG_HALF = Math.floor(MAG_SIZE / 2); // 7
+        const MAG_SCALE = magCanvas.width / MAG_SIZE; // 120 / 15 = 8px per pixel
+        const MAG_DISPLAY_SIZE = 128;
+
+        let toastTimer = null;
+        let dragCounter = 0;
+
+        // 유틸리티: HEX 정규화 및 RGB 변환 (transparent 지원)
+        function normalizeHex(input) {
+            if (typeof input !== 'string') return null;
+            const trimmed = input.trim();
+            if (trimmed.toLowerCase() === 'transparent') return 'transparent';
+            let hex = trimmed.replace(/^#/, '');
+            if (/^[0-9A-F]{3}$/i.test(hex)) {
                 hex = hex.split('').map(c => c + c).join('');
             }
-            const num = parseInt(hex, 16);
+            if (/^[0-9A-F]{6}$/i.test(hex)) {
+                return '#' + hex.toUpperCase();
+            }
+            return null;
+        }
+
+        function hexToRgb(hex) {
+            const normalized = normalizeHex(hex);
+            if (!normalized || normalized === 'transparent') {
+                return { r: 0, g: 0, b: 0 };
+            }
+            const num = parseInt(normalized.slice(1), 16);
             return {
                 r: (num >> 16) & 255,
                 g: (num >> 8) & 255,
@@ -312,16 +349,43 @@
 
         function rgbToHex(r, g, b) {
             return '#' + [r, g, b].map(x => {
-                const hex = x.toString(16);
+                const hex = Math.max(0, Math.min(255, Math.round(x))).toString(16);
                 return hex.length === 1 ? '0' + hex : hex;
             }).join('').toUpperCase();
         }
 
-        // WCAG 2.1 상대 휘도(Relative Luminance) 계산
+        // 투명 픽셀은 transparent 반환, 반투명 픽셀은 흰색(#FFFFFF) 배경 위에 알파 합성
+        function samplePixel(x, y) {
+            const data = ctx.getImageData(x, y, 1, 1).data;
+            if (data[3] === 0) {
+                return {
+                    r: 0, g: 0, b: 0,
+                    rawR: data[0],
+                    rawG: data[1],
+                    rawB: data[2],
+                    alpha: 0,
+                    hex: 'transparent'
+                };
+            }
+            const alpha = data[3] / 255;
+            const r = Math.round(data[0] * alpha + 255 * (1 - alpha));
+            const g = Math.round(data[1] * alpha + 255 * (1 - alpha));
+            const b = Math.round(data[2] * alpha + 255 * (1 - alpha));
+            return {
+                r, g, b,
+                rawR: data[0],
+                rawG: data[1],
+                rawB: data[2],
+                alpha,
+                hex: rgbToHex(r, g, b)
+            };
+        }
+
+        // WCAG 2.1 상대 휘도(Relative Luminance) 계산 (임계값 0.04045)
         function getLuminance(r, g, b) {
             const [rs, gs, bs] = [r, g, b].map(c => {
                 c = c / 255;
-                return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+                return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
             });
             return 0.2126 * rs + 0.7152 * gs + 0.0722 * bs;
         }
@@ -336,53 +400,115 @@
             return (brightest + 0.05) / (darkest + 0.05);
         }
 
-        // 토스트 메시지 표시
+        // 소수점 셋째 자리 버림 (4.496이 4.50으로 반올림되어 FAIL과 충돌하는 문제 방지)
+        function formatRatioFloor(ratio) {
+            const floored = Math.floor((ratio + 1e-12) * 100) / 100;
+            return floored.toFixed(2);
+        }
+
+        // 토스트 메시지 표시 (연속 호출 시 타이머 초기화)
         function showToast(msg) {
             const toast = document.getElementById('toast');
             document.getElementById('toast-message').textContent = msg;
             toast.classList.remove('opacity-0', 'translate-y-2');
             toast.classList.add('opacity-100', 'translate-y-0');
-            setTimeout(() => {
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
                 toast.classList.remove('opacity-100', 'translate-y-0');
                 toast.classList.add('opacity-0', 'translate-y-2');
             }, 2000);
         }
 
+        function formatRgbText(color, alpha) {
+            if (color === 'transparent' || alpha === 0) {
+                return 'rgba(0, 0, 0, 0)';
+            }
+            const rgb = hexToRgb(color);
+            if (alpha < 1) {
+                return `rgb(${rgb.r}, ${rgb.g}, ${rgb.b}) · α ${Math.round(alpha * 100)}%`;
+            }
+            return `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
+        }
+
+        function updateSlotUI(slot, activeEl) {
+            const color = state[slot];
+            const alpha = state[`${slot}Alpha`];
+            const isTransparent = color === 'transparent' || alpha === 0;
+            const swatch = document.getElementById(`swatch-${slot}`);
+            const hexInput = document.getElementById(`hex-${slot}`);
+            const picker = document.getElementById(`picker-${slot}`);
+            const rgbLabel = document.getElementById(`rgb-${slot}`);
+
+            if (isTransparent) {
+                swatch.style.backgroundColor = '';
+                swatch.classList.add('checkerboard-sm');
+                hexInput.classList.remove('text-sm');
+                hexInput.classList.add('text-xs');
+            } else {
+                swatch.style.backgroundColor = color;
+                swatch.classList.remove('checkerboard-sm');
+                picker.value = color;
+                hexInput.classList.remove('text-xs');
+                hexInput.classList.add('text-sm');
+            }
+            if (activeEl !== hexInput) hexInput.value = isTransparent ? 'transparent' : color;
+            rgbLabel.textContent = formatRgbText(color, alpha);
+        }
+
         // UI 업데이트
         function updateUI() {
-            // 전경색 UI
-            const fgRgb = hexToRgb(state.fg);
-            document.getElementById('swatch-fg').style.backgroundColor = state.fg;
-            document.getElementById('hex-fg').value = state.fg;
-            document.getElementById('picker-fg').value = state.fg;
-            document.getElementById('rgb-fg').textContent = `rgb(${fgRgb.r}, ${fgRgb.g}, ${fgRgb.b})`;
+            const activeEl = document.activeElement;
+            updateSlotUI('fg', activeEl);
+            updateSlotUI('bg', activeEl);
 
-            // 배경색 UI
-            const bgRgb = hexToRgb(state.bg);
-            document.getElementById('swatch-bg').style.backgroundColor = state.bg;
-            document.getElementById('hex-bg').value = state.bg;
-            document.getElementById('picker-bg').value = state.bg;
-            document.getElementById('rgb-bg').textContent = `rgb(${bgRgb.r}, ${bgRgb.g}, ${bgRgb.b})`;
+            const hasTransparent = state.fg === 'transparent' || state.bg === 'transparent';
+            const hasSemiAlpha = (state.fgAlpha > 0 && state.fgAlpha < 1) || (state.bgAlpha > 0 && state.bgAlpha < 1);
 
-            // 미리보기 박스 업데이트
-            const previewBox = document.getElementById('preview-box');
-            previewBox.style.color = state.fg;
-            previewBox.style.backgroundColor = state.bg;
+            // 투명/반투명 픽셀 안내 표시
+            if (hasTransparent) {
+                alphaNotice.textContent = '투명(transparent) 영역은 실제 배경색에 따라 대비가 달라지므로 명도 대비를 계산할 수 없습니다.';
+                alphaNotice.classList.remove('hidden');
+            } else if (hasSemiAlpha) {
+                alphaNotice.textContent = '반투명 픽셀은 흰색(#FFFFFF) 배경 기준으로 합성해 계산했습니다.';
+                alphaNotice.classList.remove('hidden');
+            } else {
+                alphaNotice.classList.add('hidden');
+            }
+
+            const ratioEl = document.getElementById('contrast-ratio');
+            const overallBadge = document.getElementById('overall-badge');
+            const updateBadge = (id, pass) => {
+                const el = document.getElementById(id);
+                if (pass === null) {
+                    el.className = 'inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-500 shrink-0';
+                    el.textContent = '—';
+                } else if (pass) {
+                    el.className = 'inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-700 shrink-0';
+                    el.innerHTML = `${ICON_PASS}PASS`;
+                } else {
+                    el.className = 'inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-100 text-rose-700 shrink-0';
+                    el.innerHTML = `${ICON_FAIL}FAIL`;
+                }
+            };
+
+            if (hasTransparent) {
+                ratioEl.textContent = '—';
+                overallBadge.textContent = '투명 (측정 불가)';
+                overallBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600';
+                updateBadge('wcag-aa-normal', null);
+                updateBadge('wcag-aa-large', null);
+                return;
+            }
 
             // 명도 대비 계산 및 표시
             const ratio = getContrastRatio(state.fg, state.bg);
-            const ratioFormatted = ratio.toFixed(2);
-            document.getElementById('contrast-ratio').textContent = ratioFormatted;
+            ratioEl.textContent = formatRatioFloor(ratio);
 
             // 종합 배지
-            const overallBadge = document.getElementById('overall-badge');
-            if (ratio >= 7) {
-                overallBadge.textContent = '매우 우수 (AAA)';
-                overallBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
-            } else if (ratio >= 4.5) {
+            if (ratio >= 4.5) {
                 overallBadge.textContent = '적합 (AA)';
-                overallBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-blue-100 text-blue-800';
-            } else if (ratio >= 3) {
+                overallBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+            } else if (ratio >= 3.0) {
                 overallBadge.textContent = '큰 텍스트만 적합';
                 overallBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
             } else {
@@ -390,22 +516,8 @@
                 overallBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800';
             }
 
-            // 개별 WCAG 배지 업데이트 함수
-            const updateBadge = (id, pass) => {
-                const el = document.getElementById(id);
-                if (pass) {
-                    el.className = 'inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-700';
-                    el.innerHTML = `<i data-lucide="check-circle-2" class="w-3.5 h-3.5 mr-1"></i> PASS`;
-                } else {
-                    el.className = 'inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-100 text-rose-700';
-                    el.innerHTML = `<i data-lucide="x-circle" class="w-3.5 h-3.5 mr-1"></i> FAIL`;
-                }
-            };
-
             updateBadge('wcag-aa-normal', ratio >= 4.5);
-            updateBadge('wcag-aaa-normal', ratio >= 7.0);
             updateBadge('wcag-aa-large', ratio >= 3.0);
-            lucide.createIcons();
         }
 
         // 활성 슬롯 변경 (텍스트 vs 배경)
@@ -415,80 +527,229 @@
             const slotBg = document.getElementById('slot-bg');
             const badgeFg = document.getElementById('badge-fg');
             const badgeBg = document.getElementById('badge-bg');
+            const pickingBadge = document.getElementById('picking-badge');
+            const pickingIndicator = document.getElementById('picking-indicator');
             const targetText = document.getElementById('picking-target-text');
 
             if (slot === 'fg') {
                 slotFg.classList.add('border-blue-500', 'ring-2', 'ring-blue-100');
-                slotFg.classList.remove('border-slate-200');
-                slotBg.classList.remove('border-blue-500', 'ring-2', 'ring-blue-100');
-                slotBg.classList.add('border-slate-200');
+                slotFg.classList.remove('border-slate-200', 'hover:border-slate-300');
+                slotFg.setAttribute('aria-pressed', 'true');
+
+                slotBg.classList.remove('border-indigo-500', 'ring-2', 'ring-indigo-100');
+                slotBg.classList.add('border-slate-200', 'hover:border-slate-300');
+                slotBg.setAttribute('aria-pressed', 'false');
+
                 badgeFg.classList.remove('hidden');
                 badgeBg.classList.add('hidden');
+                pickingBadge.className = 'inline-flex items-center px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 font-medium text-xs border border-blue-100 transition-colors';
+                pickingIndicator.className = 'w-2 h-2 rounded-full bg-blue-500 mr-1.5 animate-pulse';
                 targetText.textContent = '텍스트 색상 (FG)';
             } else {
-                slotBg.classList.add('border-blue-500', 'ring-2', 'ring-blue-100');
-                slotBg.classList.remove('border-slate-200');
+                slotBg.classList.add('border-indigo-500', 'ring-2', 'ring-indigo-100');
+                slotBg.classList.remove('border-slate-200', 'hover:border-slate-300');
+                slotBg.setAttribute('aria-pressed', 'true');
+
                 slotFg.classList.remove('border-blue-500', 'ring-2', 'ring-blue-100');
-                slotFg.classList.add('border-slate-200');
+                slotFg.classList.add('border-slate-200', 'hover:border-slate-300');
+                slotFg.setAttribute('aria-pressed', 'false');
+
                 badgeBg.classList.remove('hidden');
                 badgeFg.classList.add('hidden');
+                pickingBadge.className = 'inline-flex items-center px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 font-medium text-xs border border-indigo-100 transition-colors';
+                pickingIndicator.className = 'w-2 h-2 rounded-full bg-indigo-500 mr-1.5 animate-pulse';
                 targetText.textContent = '배경 색상 (BG)';
             }
         }
 
+        // 슬롯 클릭 / 키보드 및 내부 버튼 이벤트 바인딩
+        ['fg', 'bg'].forEach((slot) => {
+            const slotEl = document.getElementById(`slot-${slot}`);
+            slotEl.addEventListener('click', () => setActiveSlot(slot));
+            slotEl.addEventListener('keydown', (e) => {
+                if (e.target !== slotEl) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveSlot(slot);
+                }
+            });
+
+            const pickerEl = document.getElementById(`picker-${slot}`);
+            pickerEl.addEventListener('input', (e) => {
+                manualColorChange(slot, e.target.value);
+            });
+
+            const hexEl = document.getElementById(`hex-${slot}`);
+            hexEl.addEventListener('click', (e) => e.stopPropagation());
+            hexEl.addEventListener('input', (e) => {
+                const normalized = normalizeHex(e.target.value);
+                if (normalized === 'transparent') {
+                    manualColorChange(slot, 'transparent');
+                } else if (normalized) {
+                    // 3자리 입력 중 6자리 확장 타이핑을 방해하지 않도록 6자리일 때만 즉시 반영
+                    const raw = e.target.value.trim().replace(/^#/, '');
+                    if (raw.length === 6) {
+                        manualColorChange(slot, normalized);
+                    }
+                }
+            });
+            hexEl.addEventListener('blur', (e) => {
+                const normalized = normalizeHex(e.target.value);
+                if (normalized && normalized !== state[slot]) {
+                    manualColorChange(slot, normalized);
+                }
+                e.target.value = state[slot];
+            });
+            hexEl.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.target.blur();
+                } else if (e.key === 'Escape') {
+                    e.target.value = state[slot];
+                    e.target.blur();
+                }
+            });
+        });
+
+        document.querySelectorAll('[data-copy-slot]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                copyColor(btn.dataset.copySlot);
+            });
+        });
+
+        document.querySelectorAll('[data-edit-slot]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                document.getElementById(`picker-${btn.dataset.editSlot}`).click();
+            });
+        });
+
         // 수동 색상 입력 처리
         function manualColorChange(slot, hex) {
-            if (/^#[0-9A-F]{6}$/i.test(hex)) {
-                state[slot] = hex.toUpperCase();
-                updateUI();
-            }
+            const normalized = normalizeHex(hex);
+            if (!normalized) return;
+            state[slot] = normalized;
+            state[`${slot}Alpha`] = normalized === 'transparent' ? 0 : 1;
+            updateUI();
         }
 
-        document.getElementById('hex-fg').addEventListener('input', (e) => {
-            let val = e.target.value.trim();
-            if (!val.startsWith('#')) val = '#' + val;
-            manualColorChange('fg', val);
+        // 키보드 단축키 (입력 필드 포커스 중에는 비활성화)
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                hideMagnifier();
+                return;
+            }
+            const tag = document.activeElement?.tagName;
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
+
+            if (e.key === '1') {
+                setActiveSlot('fg');
+            } else if (e.key === '2') {
+                setActiveSlot('bg');
+            }
         });
 
-        document.getElementById('hex-bg').addEventListener('input', (e) => {
-            let val = e.target.value.trim();
-            if (!val.startsWith('#')) val = '#' + val;
-            manualColorChange('bg', val);
-        });
-
-        // 색상 반전
-        document.getElementById('swap-colors-btn').addEventListener('click', () => {
-            const temp = state.fg;
-            state.fg = state.bg;
-            state.bg = temp;
-            updateUI();
-            showToast('텍스트와 배경 색상이 반전되었습니다.');
-        });
-
-        // 클립보드 복사 (iFrame 호환)
-        function copyColor(slot) {
-            const text = state[slot];
+        // 클립보드 복사 (Clipboard API 우선, 구형/iFrame 폴백)
+        function fallbackCopy(text) {
             const textarea = document.createElement('textarea');
             textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
             document.body.appendChild(textarea);
             textarea.select();
+            let success = false;
             try {
-                document.execCommand('copy');
-                showToast(`${text} 색상이 복사되었습니다.`);
-            } catch (err) {
-                showToast('복사에 실패했습니다.');
+                success = document.execCommand('copy');
+            } catch (_) {
+                success = false;
             }
             document.body.removeChild(textarea);
+            return success;
         }
+
+        async function copyColor(slot) {
+            const text = state[slot];
+            let copied = false;
+            if (navigator.clipboard && window.isSecureContext) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    copied = true;
+                } catch (_) {
+                    copied = fallbackCopy(text);
+                }
+            } else {
+                copied = fallbackCopy(text);
+            }
+            showToast(copied ? `${text} 색상이 복사되었습니다.` : '복사에 실패했습니다.');
+        }
+
+        // 줌 적용
+        function applyZoom() {
+            const zoom = ZOOM_LEVELS[state.zoomIndex];
+            if (!state.imageLoaded) return;
+
+            if (zoom === 0) {
+                canvas.style.width = '';
+                canvas.style.height = '';
+                canvas.classList.add('max-w-full', 'h-auto');
+                canvas.classList.remove('pixelated');
+                dropZone.classList.add('items-center', 'justify-center');
+                dropZone.classList.remove('items-start', 'justify-start');
+                zoomFitBtn.textContent = '맞춤';
+            } else {
+                canvas.classList.remove('max-w-full', 'h-auto');
+                canvas.style.width = `${canvas.width * zoom}px`;
+                canvas.style.height = `${canvas.height * zoom}px`;
+                canvas.classList.toggle('pixelated', zoom >= 2);
+                const overflows = canvas.width * zoom > dropZone.clientWidth - 32 || canvas.height * zoom > dropZone.clientHeight - 32;
+                if (overflows) {
+                    dropZone.classList.remove('items-center', 'justify-center');
+                    dropZone.classList.add('items-start', 'justify-start');
+                } else {
+                    dropZone.classList.add('items-center', 'justify-center');
+                    dropZone.classList.remove('items-start', 'justify-start');
+                }
+                zoomFitBtn.textContent = `${zoom * 100}%`;
+            }
+            zoomOutBtn.disabled = state.zoomIndex === 0;
+            zoomInBtn.disabled = state.zoomIndex === ZOOM_LEVELS.length - 1;
+        }
+
+        zoomOutBtn.addEventListener('click', () => {
+            if (state.zoomIndex > 0) {
+                state.zoomIndex--;
+                applyZoom();
+            }
+        });
+        zoomInBtn.addEventListener('click', () => {
+            if (state.zoomIndex < ZOOM_LEVELS.length - 1) {
+                state.zoomIndex++;
+                applyZoom();
+            }
+        });
+        zoomFitBtn.addEventListener('click', () => {
+            state.zoomIndex = state.zoomIndex === 0 ? 1 : 0;
+            applyZoom();
+        });
 
         // 이미지 로드 및 캔버스 렌더링
         function loadImageToCanvas(img) {
-            canvas.width = img.width;
-            canvas.height = img.height;
+            hideMagnifier();
+            canvas.width = img.naturalWidth || img.width;
+            canvas.height = img.naturalHeight || img.height;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.drawImage(img, 0, 0);
             emptyState.classList.add('hidden');
             canvasContainer.classList.remove('hidden');
+            zoomControls.classList.remove('hidden');
+            zoomControls.classList.add('flex');
+            cursorPosInfo.classList.remove('hidden');
+            imageSizeInfo.textContent = `${canvas.width} × ${canvas.height} px`;
             state.imageLoaded = true;
+            state.zoomIndex = 0;
+            dropZone.scrollTop = 0;
+            dropZone.scrollLeft = 0;
+            applyZoom();
         }
 
         function handleFile(file) {
@@ -500,29 +761,46 @@
             reader.onload = (e) => {
                 const img = new Image();
                 img.onload = () => loadImageToCanvas(img);
+                img.onerror = () => showToast('이미지를 불러오지 못했습니다. 파일을 확인해 주세요.');
                 img.src = e.target.result;
             };
+            reader.onerror = () => showToast('파일을 읽는 중 오류가 발생했습니다.');
             reader.readAsDataURL(file);
         }
 
-        // 파일 업로드 이벤트
+        // 파일 업로드 이벤트 (동일 파일 재선택 허용)
         imageUpload.addEventListener('change', (e) => {
             if (e.target.files && e.target.files[0]) {
                 handleFile(e.target.files[0]);
             }
+            e.target.value = '';
         });
 
-        // 드래그 앤 드롭 이벤트
+        // 드래그 앤 드롭 이벤트 (자식 요소 이동 시 깜빡임 방지)
+        function setDropHighlight(active) {
+            dropZone.classList.toggle('bg-blue-50/70', active);
+            dropZone.classList.toggle('ring-2', active);
+            dropZone.classList.toggle('ring-inset', active);
+            dropZone.classList.toggle('ring-blue-400', active);
+        }
+
+        dropZone.addEventListener('dragenter', (e) => {
+            e.preventDefault();
+            dragCounter++;
+            setDropHighlight(true);
+        });
         dropZone.addEventListener('dragover', (e) => {
             e.preventDefault();
-            dropZone.classList.add('bg-blue-50/70', 'ring-2', 'ring-inset', 'ring-blue-400');
         });
-        dropZone.addEventListener('dragleave', () => {
-            dropZone.classList.remove('bg-blue-50/70', 'ring-2', 'ring-inset', 'ring-blue-400');
+        dropZone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dragCounter = Math.max(0, dragCounter - 1);
+            if (dragCounter === 0) setDropHighlight(false);
         });
         dropZone.addEventListener('drop', (e) => {
             e.preventDefault();
-            dropZone.classList.remove('bg-blue-50/70', 'ring-2', 'ring-inset', 'ring-blue-400');
+            dragCounter = 0;
+            setDropHighlight(false);
             if (e.dataTransfer.files && e.dataTransfer.files[0]) {
                 handleFile(e.dataTransfer.files[0]);
             }
@@ -542,65 +820,13 @@
             }
         });
 
-        // 샘플 이미지 생성 (오프라인 동작 보장)
-        loadSampleBtn.addEventListener('click', () => {
-            const offCanvas = document.createElement('canvas');
-            offCanvas.width = 800;
-            offCanvas.height = 500;
-            const octx = offCanvas.getContext('2d');
-
-            // 배경 그라데이션
-            const grad = octx.createLinearGradient(0, 0, 800, 500);
-            grad.addColorStop(0, '#0F172A');
-            grad.addColorStop(0.5, '#1E3A8A');
-            grad.addColorStop(1, '#3B82F6');
-            octx.fillStyle = grad;
-            octx.fillRect(0, 0, 800, 500);
-
-            // 카드 영역
-            octx.fillStyle = '#FFFFFF';
-            octx.roundRect(60, 60, 320, 380, 20);
-            octx.fill();
-
-            octx.fillStyle = '#0F172A';
-            octx.font = 'bold 28px sans-serif';
-            octx.fillText('높은 대비 예시', 95, 130);
-            octx.fillStyle = '#64748B';
-            octx.font = '18px sans-serif';
-            octx.fillText('이 텍스트는 잘 보이나요?', 95, 175);
-            octx.fillStyle = '#CBD5E1';
-            octx.fillText('낮은 대비 텍스트 예시', 95, 220);
-
-            octx.fillStyle = '#2563EB';
-            octx.roundRect(95, 270, 250, 54, 12);
-            octx.fill();
-            octx.fillStyle = '#FFFFFF';
-            octx.font = 'bold 18px sans-serif';
-            octx.fillText('확인하기 버튼', 165, 304);
-
-            // 오른쪽 컬러 블록
-            const colors = ['#FDE047', '#F97316', '#EF4444', '#10B981'];
-            colors.forEach((c, idx) => {
-                octx.fillStyle = c;
-                octx.roundRect(430, 60 + idx * 98, 310, 80, 16);
-                octx.fill();
-                octx.fillStyle = '#FFFFFF';
-                octx.font = 'bold 20px sans-serif';
-                octx.fillText('배경과 글자 대비 테스트', 480, 108 + idx * 98);
-            });
-
-            const img = new Image();
-            img.onload = () => loadImageToCanvas(img);
-            img.src = offCanvas.toDataURL();
-        });
-
         // 캔버스 좌표 계산 헬퍼
         function getCanvasCoords(e) {
             const rect = canvas.getBoundingClientRect();
             const scaleX = canvas.width / rect.width;
             const scaleY = canvas.height / rect.height;
-            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            const clientX = e.clientX;
+            const clientY = e.clientY;
             return {
                 x: Math.floor((clientX - rect.left) * scaleX),
                 y: Math.floor((clientY - rect.top) * scaleY),
@@ -609,35 +835,94 @@
             };
         }
 
+        function hideMagnifier() {
+            magnifier.classList.add('hidden');
+            cursorPosInfo.textContent = 'x: -, y: -';
+        }
+
         // 마우스 이동 시 돋보기 & 색상 미리보기
         canvas.addEventListener('mousemove', (e) => {
             if (!state.imageLoaded) return;
             const { x, y, clientX, clientY } = getCanvasCoords(e);
             if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) {
-                magnifier.classList.add('hidden');
+                hideMagnifier();
                 return;
             }
 
-            // 돋보기 위치
-            magnifier.classList.remove('hidden');
-            magnifier.style.left = `${clientX + 20}px`;
-            magnifier.style.top = `${clientY - 56}px`;
+            cursorPosInfo.textContent = `x: ${x}, y: ${y}`;
 
-            // 픽셀 확대 렌더링 (주변 14x14 영역)
+            // 돋보기 위치 (뷰포트 경계 자동 회피)
+            let left = clientX + 20;
+            let top = clientY - MAG_DISPLAY_SIZE / 2;
+            if (left + MAG_DISPLAY_SIZE > window.innerWidth - 8) {
+                left = clientX - MAG_DISPLAY_SIZE - 20;
+            }
+            if (top < 8) {
+                top = clientY + 20;
+            } else if (top + MAG_DISPLAY_SIZE > window.innerHeight - 8) {
+                top = window.innerHeight - MAG_DISPLAY_SIZE - 8;
+            }
+
+            magnifier.classList.remove('hidden');
+            magnifier.style.left = `${left}px`;
+            magnifier.style.top = `${top}px`;
+
+            // 픽셀 확대 렌더링 (15x15 영역 클램핑 복사, 중앙 픽셀 정확히 정렬)
             magCtx.imageSmoothingEnabled = false;
             magCtx.clearRect(0, 0, magCanvas.width, magCanvas.height);
-            const size = 14;
-            magCtx.drawImage(canvas, x - size/2, y - size/2, size, size, 0, 0, magCanvas.width, magCanvas.height);
 
-            // 현재 픽셀 색상 추출
-            const pixel = ctx.getImageData(x, y, 1, 1).data;
-            const hex = rgbToHex(pixel[0], pixel[1], pixel[2]);
-            magHex.textContent = hex;
+            const sx = x - MAG_HALF;
+            const sy = y - MAG_HALF;
+            const srcX = Math.max(0, sx);
+            const srcY = Math.max(0, sy);
+            const srcRight = Math.min(canvas.width, sx + MAG_SIZE);
+            const srcBottom = Math.min(canvas.height, sy + MAG_SIZE);
+            const srcW = srcRight - srcX;
+            const srcH = srcBottom - srcY;
+
+            if (srcW > 0 && srcH > 0) {
+                const dstX = (srcX - sx) * MAG_SCALE;
+                const dstY = (srcY - sy) * MAG_SCALE;
+                magCtx.drawImage(canvas, srcX, srcY, srcW, srcH, dstX, dstY, srcW * MAG_SCALE, srcH * MAG_SCALE);
+            }
+
+            // 픽셀 격자선 (은은하게)
+            magCtx.strokeStyle = 'rgba(15, 23, 42, 0.14)';
+            magCtx.lineWidth = 1;
+            magCtx.beginPath();
+            for (let i = 1; i < MAG_SIZE; i++) {
+                const pos = i * MAG_SCALE + 0.5;
+                magCtx.moveTo(pos, 0);
+                magCtx.lineTo(pos, magCanvas.height);
+                magCtx.moveTo(0, pos);
+                magCtx.lineTo(magCanvas.width, pos);
+            }
+            magCtx.stroke();
+
+            // 중앙 선택 픽셀 조준선 (정확히 7번째 픽셀 = [56..64])
+            const centerPos = MAG_HALF * MAG_SCALE;
+            magCtx.strokeStyle = '#FFFFFF';
+            magCtx.lineWidth = 3;
+            magCtx.strokeRect(centerPos, centerPos, MAG_SCALE, MAG_SCALE);
+            magCtx.strokeStyle = '#EF4444';
+            magCtx.lineWidth = 1.5;
+            magCtx.strokeRect(centerPos, centerPos, MAG_SCALE, MAG_SCALE);
+
+            // 현재 픽셀 색상 추출 (투명 / 알파 합성 반영)
+            const pixel = samplePixel(x, y);
+            if (pixel.hex === 'transparent') {
+                magHex.textContent = 'transparent';
+            } else if (pixel.alpha < 1) {
+                magHex.textContent = `${pixel.hex} (${Math.round(pixel.alpha * 100)}%)`;
+            } else {
+                magHex.textContent = pixel.hex;
+            }
         });
 
-        canvas.addEventListener('mouseleave', () => {
-            magnifier.classList.add('hidden');
-        });
+        canvas.addEventListener('mouseleave', hideMagnifier);
+        dropZone.addEventListener('scroll', hideMagnifier);
+        window.addEventListener('scroll', hideMagnifier, { passive: true });
+        window.addEventListener('blur', hideMagnifier);
 
         // 캔버스 클릭 시 색상 추출 및 적용
         canvas.addEventListener('click', (e) => {
@@ -645,15 +930,17 @@
             const { x, y } = getCanvasCoords(e);
             if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return;
 
-            const pixel = ctx.getImageData(x, y, 1, 1).data;
-            const hex = rgbToHex(pixel[0], pixel[1], pixel[2]);
-
-            state[state.activeSlot] = hex;
+            const pixel = samplePixel(x, y);
+            const target = state.activeSlot;
+            state[target] = pixel.hex;
+            state[`${target}Alpha`] = pixel.alpha;
             updateUI();
 
-            // 클릭 후 자동으로 반대 슬롯으로 전환하여 편리한 연속 추출 지원
-            const nextSlot = state.activeSlot === 'fg' ? 'bg' : 'fg';
-            setActiveSlot(nextSlot);
+            // 자동 전환 옵션이 켜져 있으면 반대 슬롯으로 전환
+            if (autoSwitchToggle.checked) {
+                const nextSlot = target === 'fg' ? 'bg' : 'fg';
+                setActiveSlot(nextSlot);
+            }
         });
 
         // 초기 UI 렌더링
