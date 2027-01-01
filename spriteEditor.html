@@ -1,0 +1,2360 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>스프라이트 시트 에디터 (영역 선택 · 레이어 지원)</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter 폰트 로드 -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        /* 투명 배경을 나타내기 위한 체커보드 패턴 */
+        .checkerboard {
+            background-color: #ffffff;
+            background-image:
+                linear-gradient(45deg, #e5e7eb 25%, transparent 25%),
+                linear-gradient(-45deg, #e5e7eb 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #e5e7eb 75%),
+                linear-gradient(-45deg, transparent 75%, #e5e7eb 75%);
+            background-size: 16px 16px;
+            background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+        }
+        .checkerboard-sm {
+            background-color: #ffffff;
+            background-image:
+                linear-gradient(45deg, #e5e7eb 25%, transparent 25%),
+                linear-gradient(-45deg, #e5e7eb 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #e5e7eb 75%),
+                linear-gradient(-45deg, transparent 75%, #e5e7eb 75%);
+            background-size: 8px 8px;
+            background-position: 0 0, 0 4px, 4px -4px, -4px 0px;
+        }
+        /* 픽셀 아트 선명도 유지 */
+        canvas {
+            image-rendering: pixelated;
+        }
+        .layer-item.dragging {
+            opacity: 0.45;
+        }
+        .layer-item.drag-over-top {
+            border-top: 2px solid #4f46e5;
+        }
+        .layer-item.drag-over-bottom {
+            border-bottom: 2px solid #4f46e5;
+        }
+        #canvasWrapper {
+            box-sizing: content-box;
+        }
+        #displayCanvas {
+            touch-action: none;
+            display: block;
+            max-width: none;
+        }
+        #previewCanvas {
+            max-width: 100%;
+            max-height: 100%;
+            height: auto;
+        }
+    </style>
+</head>
+<body class="min-h-screen text-gray-800 flex flex-col">
+
+    <!-- 상단 헤더 -->
+    <header class="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-20">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap justify-between items-center gap-3">
+            <div class="flex items-center space-x-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-lg">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-gray-900 leading-tight">스프라이트 시트 에디터</h1>
+                    <p class="text-[11px] text-gray-500">마우스 영역 선택 삭제 · 레이어 분리 · 드래그 및 방향키 위치 조절</p>
+                </div>
+            </div>
+
+            <div class="flex items-center space-x-2">
+                <button id="btnUndo" type="button" disabled title="실행 취소할 작업이 없습니다 (Ctrl+Z)" class="px-3 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors flex items-center space-x-1.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a5 5 0 015 5v2M3 10l4-4m-4 4l4 4" />
+                    </svg>
+                    <span>실행 취소</span>
+                </button>
+                <button id="btnSample" class="px-3.5 py-2 text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors">
+                    샘플 이미지 불러오기
+                </button>
+                <button id="btnDownload" disabled class="px-3.5 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed rounded-lg shadow-sm transition-colors flex items-center space-x-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    <span>PNG 다운로드</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 영역 (3단 레이아웃) -->
+    <main class="flex-grow max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- 좌측: 업로드, 선택 영역 편집 (3칸) -->
+        <div class="lg:col-span-3 space-y-5">
+
+            <!-- 1. 파일 업로드 카드 -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200">
+                <h2 class="text-sm font-semibold text-gray-900 mb-3 flex items-center">
+                    <span class="bg-gray-100 text-gray-600 w-5 h-5 rounded-full inline-flex items-center justify-center text-xs mr-2">1</span>
+                    스프라이트 이미지 업로드
+                </h2>
+                <label class="flex flex-col items-center justify-center w-full h-24 border-2 border-gray-300 border-dashed rounded-xl cursor-pointer bg-gray-50 hover:bg-gray-100 transition-colors">
+                    <div class="flex flex-col items-center justify-center py-3">
+                        <svg class="w-6 h-6 mb-1.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                        </svg>
+                        <p class="text-xs text-gray-500"><span class="font-semibold">클릭하여 업로드</span> (PNG, JPG)</p>
+                    </div>
+                    <input id="spriteInput" type="file" class="hidden" accept="image/*" />
+                </label>
+                <div class="mt-3 flex justify-between text-[11px] text-gray-500">
+                    <span>이미지 크기</span>
+                    <strong id="imgSizeInfo">-</strong>
+                </div>
+            </div>
+
+            <!-- 2. 캔버스 크기 변경 카드 -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200">
+                <h2 class="text-sm font-semibold text-gray-900 mb-3 flex items-center">
+                    <span class="bg-gray-100 text-gray-600 w-5 h-5 rounded-full inline-flex items-center justify-center text-xs mr-2">2</span>
+                    캔버스 크기 변경
+                </h2>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label for="canvasWInput" class="block text-[11px] font-medium text-gray-600 mb-1">너비 W (px)</label>
+                        <input id="canvasWInput" type="number" min="1" max="8192" step="1" disabled class="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-100 disabled:text-gray-400">
+                    </div>
+                    <div>
+                        <label for="canvasHInput" class="block text-[11px] font-medium text-gray-600 mb-1">높이 H (px)</label>
+                        <input id="canvasHInput" type="number" min="1" max="8192" step="1" disabled class="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-gray-100 disabled:text-gray-400">
+                    </div>
+                </div>
+
+                <!-- 빠른 확장 버튼 -->
+                <div class="mt-2.5 flex flex-wrap gap-1.5">
+                    <button id="btnAddW100" type="button" disabled class="px-2 py-1 text-[11px] font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 disabled:opacity-40 disabled:cursor-not-allowed rounded-md transition-colors border border-gray-200">가로 +100</button>
+                    <button id="btnAddH100" type="button" disabled class="px-2 py-1 text-[11px] font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 disabled:opacity-40 disabled:cursor-not-allowed rounded-md transition-colors border border-gray-200">세로 +100</button>
+                    <button id="btnDoubleW" type="button" disabled class="px-2 py-1 text-[11px] font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 disabled:opacity-40 disabled:cursor-not-allowed rounded-md transition-colors border border-gray-200">가로 ×2</button>
+                    <button id="btnDoubleH" type="button" disabled class="px-2 py-1 text-[11px] font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 disabled:opacity-40 disabled:cursor-not-allowed rounded-md transition-colors border border-gray-200">세로 ×2</button>
+                </div>
+
+                <!-- 기준점(앵커) 3x3 선택 -->
+                <div class="mt-3 flex items-center justify-between gap-3">
+                    <div>
+                        <p class="text-[11px] font-medium text-gray-700">기존 이미지 기준점</p>
+                        <p id="anchorLabel" class="text-[10px] text-gray-500 mt-0.5">좌상단 (우·하단 확장)</p>
+                    </div>
+                    <div id="anchorGrid" class="grid grid-cols-3 gap-1 flex-shrink-0">
+                        <button type="button" data-ax="0" data-ay="0" data-label="좌상단 (우·하단 확장)" title="좌상단" disabled class="anchor-btn w-6 h-6 rounded border text-[10px] flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed">↖</button>
+                        <button type="button" data-ax="0.5" data-ay="0" data-label="상단 중앙" title="상단 중앙" disabled class="anchor-btn w-6 h-6 rounded border text-[10px] flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed">↑</button>
+                        <button type="button" data-ax="1" data-ay="0" data-label="우상단 (좌·하단 확장)" title="우상단" disabled class="anchor-btn w-6 h-6 rounded border text-[10px] flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed">↗</button>
+                        <button type="button" data-ax="0" data-ay="0.5" data-label="좌측 중앙" title="좌측 중앙" disabled class="anchor-btn w-6 h-6 rounded border text-[10px] flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed">←</button>
+                        <button type="button" data-ax="0.5" data-ay="0.5" data-label="정중앙 (사방 확장)" title="정중앙" disabled class="anchor-btn w-6 h-6 rounded border text-[10px] flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed">●</button>
+                        <button type="button" data-ax="1" data-ay="0.5" data-label="우측 중앙" title="우측 중앙" disabled class="anchor-btn w-6 h-6 rounded border text-[10px] flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed">→</button>
+                        <button type="button" data-ax="0" data-ay="1" data-label="좌하단 (우·상단 확장)" title="좌하단" disabled class="anchor-btn w-6 h-6 rounded border text-[10px] flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed">↙</button>
+                        <button type="button" data-ax="0.5" data-ay="1" data-label="하단 중앙" title="하단 중앙" disabled class="anchor-btn w-6 h-6 rounded border text-[10px] flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed">↓</button>
+                        <button type="button" data-ax="1" data-ay="1" data-label="우하단 (좌·상단 확장)" title="우하단" disabled class="anchor-btn w-6 h-6 rounded border text-[10px] flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed">↘</button>
+                    </div>
+                </div>
+
+                <button id="btnResizeCanvas" type="button" disabled class="mt-3 w-full px-3 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-xs font-medium rounded-xl transition-colors">
+                    캔버스 크기 적용
+                </button>
+            </div>
+
+            <!-- 3. 선택 영역 편집 카드 -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200">
+                <h2 class="text-sm font-semibold text-gray-900 mb-3 flex items-center">
+                    <span class="bg-gray-100 text-gray-600 w-5 h-5 rounded-full inline-flex items-center justify-center text-xs mr-2">3</span>
+                    선택 영역 편집
+                </h2>
+
+                <div id="noSelectionMsg" class="text-center py-5 text-xs text-gray-500 bg-gray-50 rounded-xl border border-gray-200 border-dashed leading-relaxed">
+                    <strong>영역 선택 (M)</strong> 도구로<br>캔버스에서 마우스를 드래그해<br>삭제할 영역을 잡아주세요.
+                </div>
+
+                <div id="selectionPanel" class="hidden space-y-3">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-16 h-16 checkerboard-sm rounded-lg border border-gray-300 overflow-hidden flex items-center justify-center flex-shrink-0">
+                            <canvas id="previewCanvas"></canvas>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-xs font-semibold text-gray-900">선택된 영역</p>
+                            <p id="selectedCoord" class="text-xs text-indigo-600 font-medium mt-0.5">-</p>
+                            <p id="selectedSize" class="text-[11px] text-gray-500 mt-0.5">-</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-2 pt-1">
+                        <!-- 선택 영역 삭제 (배경 투명화) -->
+                        <button id="btnDeleteSelection" type="button" class="w-full px-3 py-2 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-medium rounded-xl transition-colors flex items-center justify-center space-x-1.5 border border-red-200">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                            <span>선택 영역 삭제 (투명하게)</span>
+                        </button>
+
+                        <!-- 기존 영역을 비우고 새 오브젝트 레이어로 대체 -->
+                        <label class="w-full cursor-pointer px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-medium rounded-xl transition-colors flex items-center justify-center space-x-1.5 border border-indigo-200">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                            </svg>
+                            <span>새 레이어로 대체 (영역 비움)</span>
+                            <input id="replaceInput" type="file" class="hidden" accept="image/*" />
+                        </label>
+
+                        <!-- 기존 영역 유지하고 위에 새 오브젝트 레이어로 추가 -->
+                        <label class="w-full cursor-pointer px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-medium rounded-xl transition-colors flex items-center justify-center space-x-1.5 border border-emerald-200">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                            </svg>
+                            <span>이 영역에 레이어 추가</span>
+                            <input id="addAtSelectionInput" type="file" class="hidden" accept="image/*" />
+                        </label>
+
+                        <!-- 선택 해제 -->
+                        <button id="btnClearSelection" type="button" class="w-full px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-600 text-xs font-medium rounded-xl transition-colors border border-gray-200">
+                            선택 해제 (Esc)
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 중앙: 스프라이트 캔버스 영역 (6칸) -->
+        <div class="lg:col-span-6 flex flex-col min-w-0">
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200 flex flex-col min-w-0">
+                <!-- 캔버스 툴바 -->
+                <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+                    <!-- 도구 모드 전환 -->
+                    <div class="inline-flex rounded-lg bg-gray-100 p-0.5 border border-gray-200">
+                        <button id="toolSelect" type="button" title="마우스로 삭제할 사각 영역 선택 (M)" class="px-2.5 py-1 text-xs font-medium rounded-md bg-white text-indigo-700 shadow-sm transition-colors flex items-center space-x-1">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke-dasharray="3 2" d="M5 5h14v14H5z" />
+                            </svg>
+                            <span>영역 선택 (M)</span>
+                        </button>
+                        <button id="toolMove" type="button" title="오브젝트 레이어 선택 및 드래그 이동 (V)" class="px-2.5 py-1 text-xs font-medium rounded-md text-gray-600 hover:text-gray-900 transition-colors flex items-center space-x-1">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l4-4 4 4m0 6l-4 4-4-4M5 12h14" />
+                            </svg>
+                            <span>이동 (V)</span>
+                        </button>
+                    </div>
+
+                    <!-- 줌 컨트롤 -->
+                    <div class="flex items-center space-x-1.5">
+                        <button id="btnZoomOut" type="button" class="w-7 h-7 flex items-center justify-center rounded-md border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-sm font-semibold">-</button>
+                        <span id="zoomLabel" class="text-xs font-medium text-gray-700 w-12 text-center">100%</span>
+                        <button id="btnZoomIn" type="button" class="w-7 h-7 flex items-center justify-center rounded-md border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-sm font-semibold">+</button>
+                        <button id="btnZoomFit" type="button" class="px-2 h-7 flex items-center justify-center rounded-md border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 text-xs font-medium">맞춤</button>
+                    </div>
+                </div>
+
+                <!-- 캔버스 뷰포트 -->
+                <div id="canvasViewport" class="bg-gray-100 rounded-xl overflow-auto min-h-[440px] max-h-[70vh] border border-gray-200">
+                    <div class="flex min-w-full min-h-[438px] w-max p-4">
+                        <div id="emptyState" class="m-auto text-center text-gray-400">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-14 w-14 mx-auto mb-3 opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                            </svg>
+                            <p class="text-sm font-medium">스프라이트 이미지를 업로드하거나<br>우측 상단의 '샘플 이미지 불러오기'를 클릭하세요.</p>
+                        </div>
+
+                        <div id="canvasWrapper" class="hidden m-auto checkerboard shadow-md rounded border border-gray-300 inline-block leading-none flex-shrink-0">
+                            <canvas id="displayCanvas"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 단축키 안내 -->
+                <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-gray-500">
+                    <span><kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-300 rounded text-[10px]">M</kbd> 영역 선택 드래그</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-300 rounded text-[10px]">V</kbd> 레이어 이동/크기</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-300 rounded text-[10px]">방향키</kbd> 1px (<kbd class="px-1 bg-gray-100 border border-gray-300 rounded text-[10px]">Shift</kbd> 10px)</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-300 rounded text-[10px]">Delete</kbd> 선택 영역·레이어 삭제</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-300 rounded text-[10px]">Ctrl+Z</kbd> 실행 취소</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-300 rounded text-[10px]">Esc</kbd> 선택 해제</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 우측: 레이어 패널 & 속성 (3칸) -->
+        <div class="lg:col-span-3 space-y-5">
+
+            <!-- 레이어 패널 -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200 flex flex-col">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-sm font-semibold text-gray-900 flex items-center space-x-1.5">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3l9 4.5-9 4.5-9-4.5L12 3zm-9 9l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5" />
+                        </svg>
+                        <span>레이어</span>
+                    </h2>
+                    <span id="layerCountBadge" class="text-[11px] font-medium text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">0개</span>
+                </div>
+
+                <!-- 레이어 도구 버튼 -->
+                <div class="flex items-center justify-between gap-1 mb-3 pb-3 border-b border-gray-100">
+                    <label id="btnAddLayerLabel" class="cursor-pointer px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors flex items-center space-x-1">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                        </svg>
+                        <span>추가</span>
+                        <input id="addLayerInput" type="file" class="hidden" accept="image/*" />
+                    </label>
+
+                    <div class="flex items-center space-x-1">
+                        <button id="btnLayerUp" type="button" title="위로 올리기" disabled class="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 disabled:opacity-35 disabled:cursor-not-allowed text-gray-700">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+                            </svg>
+                        </button>
+                        <button id="btnLayerDown" type="button" title="아래로 내리기" disabled class="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 disabled:opacity-35 disabled:cursor-not-allowed text-gray-700">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
+                        <button id="btnLayerDup" type="button" title="레이어 복제" disabled class="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 disabled:opacity-35 disabled:cursor-not-allowed text-gray-700">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                            </svg>
+                        </button>
+                        <button id="btnLayerDelete" type="button" title="레이어 삭제" disabled class="p-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 disabled:opacity-35 disabled:cursor-not-allowed text-red-600">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 레이어 목록 (위에서 아래 순서가 캔버스 앞->뒤 순서) -->
+                <div id="layerList" class="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
+                    <div class="text-center py-4 text-xs text-gray-400">
+                        이미지를 먼저 불러와주세요.
+                    </div>
+                </div>
+
+                <!-- 병합 버튼 -->
+                <button id="btnFlatten" type="button" disabled class="mt-3 w-full px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors border border-gray-200">
+                    모든 레이어 배경에 병합
+                </button>
+            </div>
+
+            <!-- 선택된 오브젝트 레이어 속성 -->
+            <div id="layerPropsCard" class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200">
+                <h2 class="text-sm font-semibold text-gray-900 mb-3">레이어 위치 및 속성</h2>
+
+                <div id="noLayerPropsMsg" class="text-center py-4 text-xs text-gray-400 bg-gray-50 rounded-xl border border-gray-200 border-dashed">
+                    오브젝트 레이어를 선택하면<br>위치·크기·불투명도를 조절할 수 있습니다.
+                </div>
+
+                <div id="layerPropsForm" class="hidden space-y-3">
+                    <div>
+                        <label for="propName" class="block text-[11px] font-medium text-gray-600 mb-1">레이어 이름</label>
+                        <input id="propName" type="text" class="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-indigo-500 focus:border-indigo-500">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label for="propX" class="block text-[11px] font-medium text-gray-600 mb-1">X (px)</label>
+                            <input id="propX" type="number" step="1" class="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label for="propY" class="block text-[11px] font-medium text-gray-600 mb-1">Y (px)</label>
+                            <input id="propY" type="number" step="1" class="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label for="propW" class="block text-[11px] font-medium text-gray-600 mb-1">너비 W (px)</label>
+                            <input id="propW" type="number" min="1" step="1" class="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label for="propH" class="block text-[11px] font-medium text-gray-600 mb-1">높이 H (px)</label>
+                            <input id="propH" type="number" min="1" step="1" class="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between">
+                        <label class="inline-flex items-center text-[11px] text-gray-600 cursor-pointer">
+                            <input id="propKeepRatio" type="checkbox" checked class="h-3.5 w-3.5 text-indigo-600 border-gray-300 rounded mr-1.5">
+                            크기 조절 시 비율 유지
+                        </label>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-[11px] font-medium text-gray-600 mb-1">
+                            <span>불투명도</span>
+                            <span id="propOpacityLabel">100%</span>
+                        </div>
+                        <input id="propOpacity" type="range" min="0" max="100" value="100" class="w-full accent-indigo-600">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 pt-1">
+                        <button id="btnSnapToSelection" type="button" class="px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors">
+                            선택 영역 맞춤
+                        </button>
+                        <button id="btnCenterCanvas" type="button" class="px-2.5 py-1.5 text-[11px] font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 border border-gray-200 rounded-lg transition-colors">
+                            캔버스 중앙
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- 알림 토스트 메시지 컨테이너 -->
+    <div id="toast" class="fixed bottom-5 right-5 transform translate-y-20 opacity-0 transition-all duration-300 bg-gray-900 text-white px-5 py-3 rounded-xl shadow-lg text-sm font-medium z-50 flex items-center space-x-2">
+        <span id="toastMsg">메시지</span>
+    </div>
+
+    <script>
+        // --- 캔버스 참조 ---
+        // 배경(스프라이트 시트 원본 및 영역 삭제 반영)을 저장하는 오프스크린 캔버스
+        const baseCanvas = document.createElement('canvas');
+        const baseCtx = baseCanvas.getContext('2d');
+
+        // 화면 표시용 캔버스 (배경 + 레이어 + 영역 선택 박스 + 레이어 변형 박스)
+        const displayCanvas = document.getElementById('displayCanvas');
+        const displayCtx = displayCanvas.getContext('2d');
+
+        // 선택된 영역 미리보기 캔버스
+        const previewCanvas = document.getElementById('previewCanvas');
+        const previewCtx = previewCanvas.getContext('2d');
+
+        // --- UI 요소 참조 ---
+        const spriteInput = document.getElementById('spriteInput');
+        const replaceInput = document.getElementById('replaceInput');
+        const addAtSelectionInput = document.getElementById('addAtSelectionInput');
+        const addLayerInput = document.getElementById('addLayerInput');
+
+        const btnUndo = document.getElementById('btnUndo');
+        const btnSample = document.getElementById('btnSample');
+        const btnDownload = document.getElementById('btnDownload');
+        const btnDeleteSelection = document.getElementById('btnDeleteSelection');
+        const btnClearSelection = document.getElementById('btnClearSelection');
+
+        const toolSelect = document.getElementById('toolSelect');
+        const toolMove = document.getElementById('toolMove');
+        const btnZoomOut = document.getElementById('btnZoomOut');
+        const btnZoomIn = document.getElementById('btnZoomIn');
+        const btnZoomFit = document.getElementById('btnZoomFit');
+        const zoomLabel = document.getElementById('zoomLabel');
+
+        const emptyState = document.getElementById('emptyState');
+        const canvasViewport = document.getElementById('canvasViewport');
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        const imgSizeInfo = document.getElementById('imgSizeInfo');
+
+        const canvasWInput = document.getElementById('canvasWInput');
+        const canvasHInput = document.getElementById('canvasHInput');
+        const btnAddW100 = document.getElementById('btnAddW100');
+        const btnAddH100 = document.getElementById('btnAddH100');
+        const btnDoubleW = document.getElementById('btnDoubleW');
+        const btnDoubleH = document.getElementById('btnDoubleH');
+        const anchorLabel = document.getElementById('anchorLabel');
+        const anchorButtons = document.querySelectorAll('.anchor-btn');
+        const btnResizeCanvas = document.getElementById('btnResizeCanvas');
+
+        const noSelectionMsg = document.getElementById('noSelectionMsg');
+        const selectionPanel = document.getElementById('selectionPanel');
+        const selectedCoord = document.getElementById('selectedCoord');
+        const selectedSize = document.getElementById('selectedSize');
+
+        const layerList = document.getElementById('layerList');
+        const layerCountBadge = document.getElementById('layerCountBadge');
+        const btnLayerUp = document.getElementById('btnLayerUp');
+        const btnLayerDown = document.getElementById('btnLayerDown');
+        const btnLayerDup = document.getElementById('btnLayerDup');
+        const btnLayerDelete = document.getElementById('btnLayerDelete');
+        const btnFlatten = document.getElementById('btnFlatten');
+
+        const noLayerPropsMsg = document.getElementById('noLayerPropsMsg');
+        const layerPropsForm = document.getElementById('layerPropsForm');
+        const propName = document.getElementById('propName');
+        const propX = document.getElementById('propX');
+        const propY = document.getElementById('propY');
+        const propW = document.getElementById('propW');
+        const propH = document.getElementById('propH');
+        const propKeepRatio = document.getElementById('propKeepRatio');
+        const propOpacity = document.getElementById('propOpacity');
+        const propOpacityLabel = document.getElementById('propOpacityLabel');
+        const btnSnapToSelection = document.getElementById('btnSnapToSelection');
+        const btnCenterCanvas = document.getElementById('btnCenterCanvas');
+
+        // --- 애플리케이션 상태 ---
+        let isImageLoaded = false;
+        let selectionRect = null; // { x, y, width, height } (캔버스 정수 픽셀 기준)
+        let toolMode = 'select'; // 'select' | 'move'
+        let zoom = 1;
+        let canvasAnchor = { ax: 0, ay: 0 }; // 캔버스 크기 변경 기준점 (기본: 좌상단)
+
+        // 레이어 상태 (layers 배열은 아래 -> 위 렌더링 순서)
+        let bgVisible = true;
+        let layers = [];
+        let activeLayerId = 'bg'; // 'bg' | number
+        let nextLayerId = 1;
+
+        // --- 직선 알파(Straight Alpha) 무손실 PNG 코덱 ---
+        // Canvas 2D의 premultiplied alpha 왕복 변환(±1 오차)을 피하기 위해
+        // PNG 원본 RGBA 바이트를 그대로 보관하고, 편집·다운로드 시 직접 처리합니다.
+        const PNG_SIG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+        const CRC32_TABLE = (() => {
+            const table = new Uint32Array(256);
+            for (let n = 0; n < 256; n++) {
+                let c = n;
+                for (let k = 0; k < 8; k++) {
+                    c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+                }
+                table[n] = c >>> 0;
+            }
+            return table;
+        })();
+
+        function crc32(bytes) {
+            let c = 0xffffffff;
+            for (let i = 0; i < bytes.length; i++) {
+                c = CRC32_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+            }
+            return (c ^ 0xffffffff) >>> 0;
+        }
+
+        function isPngBytes(u8) {
+            if (!u8 || u8.length < 8) return false;
+            for (let i = 0; i < 8; i++) {
+                if (u8[i] !== PNG_SIG[i]) return false;
+            }
+            return true;
+        }
+
+        function readU32BE(u8, off) {
+            return ((u8[off] << 24) | (u8[off + 1] << 16) | (u8[off + 2] << 8) | u8[off + 3]) >>> 0;
+        }
+
+        function writeU32BE(u8, off, val) {
+            u8[off] = (val >>> 24) & 0xff;
+            u8[off + 1] = (val >>> 16) & 0xff;
+            u8[off + 2] = (val >>> 8) & 0xff;
+            u8[off + 3] = val & 0xff;
+        }
+
+        function paethPredictor(a, b, c) {
+            const p = a + b - c;
+            const pa = Math.abs(p - a);
+            const pb = Math.abs(p - b);
+            const pc = Math.abs(p - c);
+            if (pa <= pb && pa <= pc) return a;
+            if (pb <= pc) return b;
+            return c;
+        }
+
+        async function zlibInflate(compressed) {
+            if (typeof DecompressionStream === 'undefined') return null;
+            const ds = new DecompressionStream('deflate');
+            const writer = ds.writable.getWriter();
+            writer.write(compressed);
+            writer.close();
+            const buf = await new Response(ds.readable).arrayBuffer();
+            return new Uint8Array(buf);
+        }
+
+        async function zlibDeflate(raw) {
+            if (typeof CompressionStream === 'undefined') return null;
+            const cs = new CompressionStream('deflate');
+            const writer = cs.writable.getWriter();
+            writer.write(raw);
+            writer.close();
+            const buf = await new Response(cs.readable).arrayBuffer();
+            return new Uint8Array(buf);
+        }
+
+        // 비인터레이스 8bit 이하 PNG를 직선 알파 RGBA(Uint8ClampedArray)로 직접 디코딩
+        async function decodePngStraightAlpha(arrayBuffer) {
+            try {
+                const u8 = new Uint8Array(arrayBuffer);
+                if (!isPngBytes(u8)) return null;
+
+                let offset = 8;
+                let width = 0, height = 0, bitDepth = 0, colorType = 0, interlace = 0;
+                let palette = null, trns = null;
+                const idatChunks = [];
+                let totalIdat = 0;
+
+                while (offset + 8 <= u8.length) {
+                    const length = readU32BE(u8, offset);
+                    const type = String.fromCharCode(u8[offset + 4], u8[offset + 5], u8[offset + 6], u8[offset + 7]);
+                    const dataStart = offset + 8;
+                    const dataEnd = dataStart + length;
+                    if (dataEnd + 4 > u8.length) return null;
+                    const chunk = u8.subarray(dataStart, dataEnd);
+
+                    if (type === 'IHDR') {
+                        width = readU32BE(chunk, 0);
+                        height = readU32BE(chunk, 4);
+                        bitDepth = chunk[8];
+                        colorType = chunk[9];
+                        const compression = chunk[10];
+                        const filterMethod = chunk[11];
+                        interlace = chunk[12];
+                        if (compression !== 0 || filterMethod !== 0 || interlace !== 0) return null;
+                        if (bitDepth !== 8 && !(colorType === 3 && (bitDepth === 1 || bitDepth === 2 || bitDepth === 4))) {
+                            // 16비트 등은 안전하게 기존 Canvas 경로로 폴백
+                            if (colorType !== 0 || bitDepth > 8) return null;
+                        }
+                    } else if (type === 'PLTE') {
+                        palette = chunk.slice();
+                    } else if (type === 'tRNS') {
+                        trns = chunk.slice();
+                    } else if (type === 'IDAT') {
+                        idatChunks.push(chunk);
+                        totalIdat += length;
+                    } else if (type === 'IEND') {
+                        break;
+                    }
+                    offset = dataEnd + 4;
+                }
+
+                if (!width || !height || !totalIdat) return null;
+
+                const compressed = new Uint8Array(totalIdat);
+                let pos = 0;
+                for (const c of idatChunks) {
+                    compressed.set(c, pos);
+                    pos += c.length;
+                }
+
+                const raw = await zlibInflate(compressed);
+                if (!raw) return null;
+
+                const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : colorType === 4 ? 2 : (colorType === 0 || colorType === 3) ? 1 : 0;
+                if (!channels) return null;
+
+                const bpp = Math.max(1, Math.ceil((bitDepth * channels) / 8));
+                const rowBytes = Math.ceil((width * bitDepth * channels) / 8);
+                if (raw.length < height * (rowBytes + 1)) return null;
+
+                const prevRow = new Uint8Array(rowBytes);
+                const curRow = new Uint8Array(rowBytes);
+                const rgba = new Uint8ClampedArray(width * height * 4);
+
+                let rPos = 0;
+                for (let y = 0; y < height; y++) {
+                    const filter = raw[rPos++];
+                    for (let x = 0; x < rowBytes; x++) {
+                        const val = raw[rPos++];
+                        const a = x >= bpp ? curRow[x - bpp] : 0;
+                        const b = prevRow[x];
+                        const c = x >= bpp ? prevRow[x - bpp] : 0;
+                        let out = val;
+                        if (filter === 1) out = (val + a) & 0xff;
+                        else if (filter === 2) out = (val + b) & 0xff;
+                        else if (filter === 3) out = (val + ((a + b) >>> 1)) & 0xff;
+                        else if (filter === 4) out = (val + paethPredictor(a, b, c)) & 0xff;
+                        else if (filter !== 0) return null;
+                        curRow[x] = out;
+                    }
+
+                    const outOff = y * width * 4;
+                    if (colorType === 6 && bitDepth === 8) {
+                        rgba.set(curRow, outOff);
+                    } else if (colorType === 2 && bitDepth === 8) {
+                        for (let x = 0; x < width; x++) {
+                            const r = curRow[x * 3], g = curRow[x * 3 + 1], b = curRow[x * 3 + 2];
+                            const o = outOff + x * 4;
+                            rgba[o] = r; rgba[o + 1] = g; rgba[o + 2] = b;
+                            rgba[o + 3] = (trns && trns.length >= 6 &&
+                                r === trns[1] && g === trns[3] && b === trns[5]) ? 0 : 255;
+                        }
+                    } else if (colorType === 4 && bitDepth === 8) {
+                        for (let x = 0; x < width; x++) {
+                            const g = curRow[x * 2], a = curRow[x * 2 + 1];
+                            const o = outOff + x * 4;
+                            rgba[o] = g; rgba[o + 1] = g; rgba[o + 2] = g; rgba[o + 3] = a;
+                        }
+                    } else if (colorType === 0) {
+                        const maxVal = (1 << bitDepth) - 1;
+                        const trnsGray = (trns && trns.length >= 2) ? ((trns[0] << 8) | trns[1]) : -1;
+                        for (let x = 0; x < width; x++) {
+                            const bitIdx = x * bitDepth;
+                            const byteIdx = bitIdx >>> 3;
+                            const shift = 8 - bitDepth - (bitIdx & 7);
+                            const sample = (curRow[byteIdx] >>> shift) & maxVal;
+                            const g = Math.round((sample * 255) / maxVal);
+                            const o = outOff + x * 4;
+                            rgba[o] = g; rgba[o + 1] = g; rgba[o + 2] = g;
+                            rgba[o + 3] = sample === trnsGray ? 0 : 255;
+                        }
+                    } else if (colorType === 3 && palette) {
+                        const mask = (1 << bitDepth) - 1;
+                        for (let x = 0; x < width; x++) {
+                            const bitIdx = x * bitDepth;
+                            const byteIdx = bitIdx >>> 3;
+                            const shift = 8 - bitDepth - (bitIdx & 7);
+                            const idx = (curRow[byteIdx] >>> shift) & mask;
+                            const o = outOff + x * 4;
+                            rgba[o] = palette[idx * 3] || 0;
+                            rgba[o + 1] = palette[idx * 3 + 1] || 0;
+                            rgba[o + 2] = palette[idx * 3 + 2] || 0;
+                            rgba[o + 3] = (trns && idx < trns.length) ? trns[idx] : 255;
+                        }
+                    }
+                    prevRow.set(curRow);
+                }
+
+                return { width, height, data: rgba };
+            } catch (_) {
+                return null;
+            }
+        }
+
+        function makePngChunk(type, data) {
+            const len = data.length;
+            const out = new Uint8Array(12 + len);
+            writeU32BE(out, 0, len);
+            for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+            out.set(data, 8);
+            writeU32BE(out, 8 + len, crc32(out.subarray(4, 8 + len)));
+            return out;
+        }
+
+        // 직선 알파 RGBA(Uint8ClampedArray)를 무손실 8bit RGBA PNG Blob으로 직접 인코딩
+        async function encodePngStraightAlpha(width, height, rgba) {
+            const stride = width * 4;
+            const scanlines = new Uint8Array(height * (stride + 1));
+            for (let y = 0; y < height; y++) {
+                const dstOff = y * (stride + 1);
+                scanlines[dstOff] = 0; // filter: None (픽셀 바이트 무변형)
+                scanlines.set(rgba.subarray(y * stride, (y + 1) * stride), dstOff + 1);
+            }
+            const compressed = await zlibDeflate(scanlines);
+            if (!compressed) return null;
+
+            const ihdr = new Uint8Array(13);
+            writeU32BE(ihdr, 0, width);
+            writeU32BE(ihdr, 4, height);
+            ihdr[8] = 8; // bit depth
+            ihdr[9] = 6; // color type RGBA
+            ihdr[10] = 0; // compression deflate
+            ihdr[11] = 0; // filter adaptive
+            ihdr[12] = 0; // interlace none
+
+            const chunks = [
+                PNG_SIG,
+                makePngChunk('IHDR', ihdr),
+                makePngChunk('IDAT', compressed),
+                makePngChunk('IEND', new Uint8Array(0))
+            ];
+            return new Blob(chunks, { type: 'image/png' });
+        }
+
+        // 직선 알파(Straight Alpha) 기준 소스(src)를 대상(dst)에 합성 (투명한 영역의 원본 바이트 보존)
+        function blendStraightAlphaOver(dst, dstW, dstH, src, srcW, srcH, dx, dy, opacity) {
+            if (opacity <= 0) return;
+            const xStart = Math.max(0, dx);
+            const yStart = Math.max(0, dy);
+            const xEnd = Math.min(dstW, dx + srcW);
+            const yEnd = Math.min(dstH, dy + srcH);
+            for (let y = yStart; y < yEnd; y++) {
+                const sy = y - dy;
+                for (let x = xStart; x < xEnd; x++) {
+                    const sx = x - dx;
+                    const si = (sy * srcW + sx) * 4;
+                    const saRaw = src[si + 3];
+                    if (saRaw === 0) continue; // 완전 투명 픽셀은 배경 바이트 그대로 유지
+                    const sa = (saRaw / 255) * opacity;
+                    const di = (y * dstW + x) * 4;
+                    if (sa >= 1) {
+                        dst[di] = src[si];
+                        dst[di + 1] = src[si + 1];
+                        dst[di + 2] = src[si + 2];
+                        dst[di + 3] = 255;
+                        continue;
+                    }
+                    const da = dst[di + 3] / 255;
+                    const outA = sa + da * (1 - sa);
+                    if (outA <= 0) {
+                        dst[di] = dst[di + 1] = dst[di + 2] = dst[di + 3] = 0;
+                    } else {
+                        dst[di] = Math.round((src[si] * sa + dst[di] * da * (1 - sa)) / outA);
+                        dst[di + 1] = Math.round((src[si + 1] * sa + dst[di + 1] * da * (1 - sa)) / outA);
+                        dst[di + 2] = Math.round((src[si + 2] * sa + dst[di + 2] * da * (1 - sa)) / outA);
+                        dst[di + 3] = Math.round(outA * 255);
+                    }
+                }
+            }
+        }
+
+        // 통합 실행 취소 스택 (배경 + 레이어 + 선택 영역 전체 스냅샷, 최대 30단계)
+        let currentBaseSnapshot = null; // 오프스크린 캔버스 백업 (drawImage로 premultiplied 왕복 방지)
+        let rawBasePixels = null; // { width, height, data: Uint8ClampedArray } (직선 알파 원본 픽셀)
+        let historyStack = [];
+        const MAX_UNDO_STEPS = 30;
+        let propEditState = null; // { key, label, snapshot, committed }
+
+        // 마우스 인터랙션 상태
+        // { type: 'select', startX, startY }
+        // { type: 'move', layerId, startX, startY, origX, origY }
+        // { type: 'resize', handle, layerId, startX, startY, origX, origY, origW, origH, aspectRatio }
+        let interaction = null;
+        let draggedLayerListId = null;
+
+        let toastTimeout = null;
+        const HANDLE_SCREEN_SIZE = 10;
+
+        // --- 유틸리티 ---
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toastMsg');
+            toastMsg.textContent = message;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 2600);
+        }
+
+        function getActiveLayer() {
+            if (activeLayerId === 'bg' || activeLayerId === null) return null;
+            return layers.find(l => l.id === activeLayerId) || null;
+        }
+
+        function getLayerById(id) {
+            return layers.find(l => l.id === id) || null;
+        }
+
+        function getCanvasPoint(clientX, clientY) {
+            const rect = displayCanvas.getBoundingClientRect();
+            const scaleX = displayCanvas.width / (rect.width || 1);
+            const scaleY = displayCanvas.height / (rect.height || 1);
+            return {
+                x: (clientX - rect.left) * scaleX,
+                y: (clientY - rect.top) * scaleY,
+                scaleX
+            };
+        }
+
+        function clamp(val, min, max) {
+            return Math.min(max, Math.max(min, val));
+        }
+
+        function cloneLayers(list) {
+            return list.map(l => ({ ...l }));
+        }
+
+        function refreshBaseSnapshot() {
+            if (!isImageLoaded) {
+                currentBaseSnapshot = null;
+                return;
+            }
+            // getImageData/putImageData 왕복 시 발생하는 알파 반올림 오차 방지용 캔버스 복제본
+            const snap = document.createElement('canvas');
+            snap.width = baseCanvas.width;
+            snap.height = baseCanvas.height;
+            snap.getContext('2d').drawImage(baseCanvas, 0, 0);
+            currentBaseSnapshot = snap;
+        }
+
+        function createHistorySnapshot(label) {
+            if (!isImageLoaded) return null;
+            if (!currentBaseSnapshot) {
+                refreshBaseSnapshot();
+            }
+            return {
+                baseCanvasSnap: currentBaseSnapshot,
+                rawBasePixels, // 불변 객체로 관리되어 참조 복사로 메모리 절약 + 무손실 복원
+                layers: cloneLayers(layers),
+                bgVisible,
+                activeLayerId,
+                nextLayerId,
+                selectionRect: selectionRect ? { ...selectionRect } : null,
+                label
+            };
+        }
+
+        function updateUndoButton() {
+            const count = historyStack.length;
+            btnUndo.disabled = count === 0;
+            if (count > 0) {
+                const last = historyStack[count - 1];
+                btnUndo.title = `실행 취소: ${last.label} (Ctrl+Z)`;
+            } else {
+                btnUndo.title = '실행 취소할 작업이 없습니다 (Ctrl+Z)';
+            }
+        }
+
+        function pushHistorySnapshot(snapshot) {
+            if (!snapshot) return;
+            historyStack.push(snapshot);
+            if (historyStack.length > MAX_UNDO_STEPS) {
+                historyStack.shift();
+            }
+            updateUndoButton();
+        }
+
+        function pushHistory(label) {
+            pushHistorySnapshot(createHistorySnapshot(label));
+        }
+
+        function undoLastAction() {
+            if (!isImageLoaded || historyStack.length === 0) return;
+            propEditState = null;
+            const prev = historyStack.pop();
+
+            // 배경 이미지가 달라진 경우에만 복원 (레이어만 수정된 경우 고속 복원)
+            let sizeChanged = false;
+            if (prev.baseCanvasSnap && prev.baseCanvasSnap !== currentBaseSnapshot) {
+                sizeChanged = baseCanvas.width !== prev.baseCanvasSnap.width || baseCanvas.height !== prev.baseCanvasSnap.height;
+                baseCanvas.width = prev.baseCanvasSnap.width;
+                baseCanvas.height = prev.baseCanvasSnap.height;
+                baseCtx.clearRect(0, 0, baseCanvas.width, baseCanvas.height);
+                baseCtx.drawImage(prev.baseCanvasSnap, 0, 0);
+                currentBaseSnapshot = prev.baseCanvasSnap;
+            }
+            rawBasePixels = prev.rawBasePixels || null;
+
+            layers = cloneLayers(prev.layers);
+            bgVisible = prev.bgVisible;
+            activeLayerId = prev.activeLayerId;
+            if (activeLayerId !== 'bg' && !layers.some(l => l.id === activeLayerId)) {
+                activeLayerId = 'bg';
+            }
+            nextLayerId = Math.max(nextLayerId, prev.nextLayerId);
+            selectionRect = prev.selectionRect ? { ...prev.selectionRect } : null;
+
+            if (sizeChanged) {
+                updateInfo();
+            }
+
+            updateUndoButton();
+            renderAll();
+            showToast(`실행 취소: ${prev.label}`);
+        }
+
+        // --- 1. 샘플 스프라이트 생성 ---
+        function generateSampleSprite() {
+            const cols = 4;
+            const rows = 2;
+            const cellSize = 100;
+
+            baseCanvas.width = cols * cellSize;
+            baseCanvas.height = rows * cellSize;
+            baseCtx.clearRect(0, 0, baseCanvas.width, baseCanvas.height);
+
+            const colors = ['#EF4444', '#F59E0B', '#10B981', '#3B82F6', '#6366F1', '#8B5CF6', '#EC4899', '#14B8A6'];
+            const icons = ['😀', '🚀', '⭐', '🔥', '🎮', '💎', '🍀', '🎯'];
+
+            let idx = 0;
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const x = c * cellSize;
+                    const y = r * cellSize;
+
+                    baseCtx.fillStyle = colors[idx % colors.length];
+                    baseCtx.beginPath();
+                    baseCtx.roundRect(x + 8, y + 8, cellSize - 16, cellSize - 16, 16);
+                    baseCtx.fill();
+
+                    baseCtx.font = '40px sans-serif';
+                    baseCtx.textAlign = 'center';
+                    baseCtx.textBaseline = 'middle';
+                    baseCtx.fillText(icons[idx % icons.length], x + cellSize / 2, y + cellSize / 2 + 2);
+
+                    baseCtx.fillStyle = 'rgba(255,255,255,0.9)';
+                    baseCtx.font = 'bold 12px Inter, sans-serif';
+                    baseCtx.fillText(`#${idx + 1}`, x + 24, y + 22);
+
+                    idx++;
+                }
+            }
+
+            onImageReady(null);
+            showToast('샘플 이미지를 불러왔습니다. 마우스로 영역을 드래그해 선택하세요.');
+        }
+
+        // --- 2. 스프라이트 이미지 업로드 ---
+        spriteInput.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            e.target.value = '';
+
+            // PNG 원본일 경우 직선 알파(straight alpha) 픽셀 버퍼를 직접 디코딩해 ±1 오차 원천 방지
+            let decodedPixels = null;
+            try {
+                const arrBuf = await file.arrayBuffer();
+                decodedPixels = await decodePngStraightAlpha(arrBuf);
+            } catch (_) {
+                decodedPixels = null;
+            }
+
+            const objUrl = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => {
+                URL.revokeObjectURL(objUrl);
+                baseCanvas.width = img.width;
+                baseCanvas.height = img.height;
+                baseCtx.clearRect(0, 0, img.width, img.height);
+                baseCtx.drawImage(img, 0, 0);
+                // 크기 불일치 시 폴백
+                const validRaw = decodedPixels && decodedPixels.width === img.width && decodedPixels.height === img.height
+                    ? decodedPixels
+                    : null;
+                onImageReady(validRaw);
+                if (validRaw) {
+                    showToast('PNG 원본 픽셀 무손실 모드로 불러왔습니다. 영역을 드래그해 선택하세요.');
+                } else {
+                    showToast('이미지가 업로드되었습니다. 마우스로 영역을 드래그해 선택하세요.');
+                }
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(objUrl);
+                showToast('이미지를 불러오는 데 실패했습니다.');
+            };
+            img.src = objUrl;
+        });
+
+        function onImageReady(initialRawPixels = null) {
+            isImageLoaded = true;
+            selectionRect = null;
+            layers = [];
+            bgVisible = true;
+            activeLayerId = 'bg';
+            nextLayerId = 1;
+            historyStack = [];
+            propEditState = null;
+            rawBasePixels = initialRawPixels;
+            refreshBaseSnapshot();
+            updateUndoButton();
+
+            emptyState.classList.add('hidden');
+            canvasWrapper.classList.remove('hidden');
+            btnDownload.disabled = false;
+
+            setCanvasSizeControlsEnabled(true);
+            setToolMode('select');
+            fitZoomToViewport();
+            updateInfo();
+            renderAll();
+        }
+
+        function setCanvasSizeControlsEnabled(enabled) {
+            canvasWInput.disabled = !enabled;
+            canvasHInput.disabled = !enabled;
+            btnAddW100.disabled = !enabled;
+            btnAddH100.disabled = !enabled;
+            btnDoubleW.disabled = !enabled;
+            btnDoubleH.disabled = !enabled;
+            btnResizeCanvas.disabled = !enabled;
+            anchorButtons.forEach(btn => { btn.disabled = !enabled; });
+        }
+
+        function updateAnchorButtons() {
+            anchorButtons.forEach(btn => {
+                const isActive = parseFloat(btn.dataset.ax) === canvasAnchor.ax && parseFloat(btn.dataset.ay) === canvasAnchor.ay;
+                if (isActive) {
+                    btn.className = 'anchor-btn w-6 h-6 rounded border border-indigo-600 bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
+                    anchorLabel.textContent = btn.dataset.label;
+                } else {
+                    btn.className = 'anchor-btn w-6 h-6 rounded border border-gray-300 bg-white hover:bg-gray-100 text-gray-600 text-[10px] flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
+                }
+            });
+        }
+
+        function resizeSpriteCanvas(targetW, targetH) {
+            if (!isImageLoaded) return;
+            const oldW = baseCanvas.width;
+            const oldH = baseCanvas.height;
+            const newW = Math.min(8192, Math.max(1, Math.round(targetW)));
+            const newH = Math.min(8192, Math.max(1, Math.round(targetH)));
+
+            if (Number.isNaN(newW) || Number.isNaN(newH)) {
+                showToast('유효한 너비와 높이를 입력해주세요.');
+                return;
+            }
+            if (newW === oldW && newH === oldH) {
+                showToast('현재 캔버스 크기와 동일합니다.');
+                return;
+            }
+
+            const offsetX = Math.round((newW - oldW) * canvasAnchor.ax);
+            const offsetY = Math.round((newH - oldH) * canvasAnchor.ay);
+
+            pushHistory('캔버스 크기 변경');
+
+            const temp = document.createElement('canvas');
+            temp.width = oldW;
+            temp.height = oldH;
+            temp.getContext('2d').drawImage(baseCanvas, 0, 0);
+
+            baseCanvas.width = newW;
+            baseCanvas.height = newH;
+            baseCtx.clearRect(0, 0, newW, newH);
+            baseCtx.drawImage(temp, offsetX, offsetY);
+            if (rawBasePixels) {
+                const nextData = new Uint8ClampedArray(newW * newH * 4);
+                const srcW = rawBasePixels.width;
+                const srcH = rawBasePixels.height;
+                const srcData = rawBasePixels.data;
+                const syStart = Math.max(0, -offsetY);
+                const syEnd = Math.min(srcH, newH - offsetY);
+                const sxStart = Math.max(0, -offsetX);
+                const sxEnd = Math.min(srcW, newW - offsetX);
+                const copyBytes = (sxEnd - sxStart) * 4;
+                if (copyBytes > 0) {
+                    for (let sy = syStart; sy < syEnd; sy++) {
+                        const dy = sy + offsetY;
+                        const sOff = (sy * srcW + sxStart) * 4;
+                        const dOff = (dy * newW + (sxStart + offsetX)) * 4;
+                        nextData.set(srcData.subarray(sOff, sOff + copyBytes), dOff);
+                    }
+                }
+                rawBasePixels = { width: newW, height: newH, data: nextData };
+            }
+            refreshBaseSnapshot();
+
+            // 기존 레이어들의 상대 위치 유지
+            for (const layer of layers) {
+                layer.x += offsetX;
+                layer.y += offsetY;
+            }
+
+            // 선택 영역도 이동 및 캔버스 범위로 보정
+            if (selectionRect) {
+                const x1 = clamp(selectionRect.x + offsetX, 0, newW);
+                const y1 = clamp(selectionRect.y + offsetY, 0, newH);
+                const x2 = clamp(selectionRect.x + selectionRect.width + offsetX, 0, newW);
+                const y2 = clamp(selectionRect.y + selectionRect.height + offsetY, 0, newH);
+                if (x2 - x1 >= 1 && y2 - y1 >= 1) {
+                    selectionRect = { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+                } else {
+                    selectionRect = null;
+                }
+            }
+
+            updateInfo();
+            renderAll();
+            showToast(`캔버스 크기가 ${oldW}×${oldH} → ${newW}×${newH}px로 변경되었습니다.`);
+        }
+
+        anchorButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                canvasAnchor = {
+                    ax: parseFloat(btn.dataset.ax),
+                    ay: parseFloat(btn.dataset.ay)
+                };
+                updateAnchorButtons();
+            });
+        });
+
+        btnResizeCanvas.addEventListener('click', () => {
+            resizeSpriteCanvas(parseInt(canvasWInput.value, 10), parseInt(canvasHInput.value, 10));
+        });
+
+        [canvasWInput, canvasHInput].forEach(input => {
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    resizeSpriteCanvas(parseInt(canvasWInput.value, 10), parseInt(canvasHInput.value, 10));
+                }
+            });
+        });
+
+        btnAddW100.addEventListener('click', () => {
+            if (!isImageLoaded) return;
+            resizeSpriteCanvas(baseCanvas.width + 100, baseCanvas.height);
+        });
+        btnAddH100.addEventListener('click', () => {
+            if (!isImageLoaded) return;
+            resizeSpriteCanvas(baseCanvas.width, baseCanvas.height + 100);
+        });
+        btnDoubleW.addEventListener('click', () => {
+            if (!isImageLoaded) return;
+            resizeSpriteCanvas(baseCanvas.width * 2, baseCanvas.height);
+        });
+        btnDoubleH.addEventListener('click', () => {
+            if (!isImageLoaded) return;
+            resizeSpriteCanvas(baseCanvas.width, baseCanvas.height * 2);
+        });
+
+        // --- 3. 줌 및 도구 모드 ---
+        function applyZoom(newZoom) {
+            zoom = Math.min(8, Math.max(0.25, newZoom));
+            zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+            if (!isImageLoaded) return;
+            const targetW = Math.round(baseCanvas.width * zoom);
+            const targetH = Math.round(baseCanvas.height * zoom);
+            displayCanvas.style.width = `${targetW}px`;
+            displayCanvas.style.height = `${targetH}px`;
+            canvasWrapper.style.width = `${targetW}px`;
+            canvasWrapper.style.height = `${targetH}px`;
+        }
+
+        function fitZoomToViewport() {
+            if (!isImageLoaded) return;
+            const availW = Math.max(200, canvasViewport.clientWidth - 40);
+            const availH = Math.max(200, canvasViewport.clientHeight - 40);
+            const ratio = Math.min(availW / baseCanvas.width, availH / baseCanvas.height);
+            const clamped = Math.min(2, Math.max(0.25, Math.round(ratio * 4) / 4));
+            applyZoom(clamped);
+        }
+
+        function setToolMode(mode) {
+            toolMode = mode;
+            const activeClass = 'px-2.5 py-1 text-xs font-medium rounded-md bg-white text-indigo-700 shadow-sm transition-colors flex items-center space-x-1';
+            const inactiveClass = 'px-2.5 py-1 text-xs font-medium rounded-md text-gray-600 hover:text-gray-900 transition-colors flex items-center space-x-1';
+
+            if (mode === 'select') {
+                toolSelect.className = activeClass;
+                toolMove.className = inactiveClass;
+                displayCanvas.style.cursor = 'crosshair';
+            } else {
+                toolMove.className = activeClass;
+                toolSelect.className = inactiveClass;
+                displayCanvas.style.cursor = 'default';
+            }
+        }
+
+        toolSelect.addEventListener('click', () => setToolMode('select'));
+        toolMove.addEventListener('click', () => setToolMode('move'));
+        btnZoomOut.addEventListener('click', () => {
+            applyZoom(zoom <= 1 ? zoom - 0.25 : zoom - 0.5);
+            renderDisplayCanvas();
+        });
+        btnZoomIn.addEventListener('click', () => {
+            applyZoom(zoom < 1 ? zoom + 0.25 : zoom + 0.5);
+            renderDisplayCanvas();
+        });
+        btnZoomFit.addEventListener('click', () => {
+            fitZoomToViewport();
+            renderDisplayCanvas();
+        });
+        btnUndo.addEventListener('click', undoLastAction);
+
+        // --- 4. 합성 & 렌더링 ---
+        function updateInfo() {
+            if (!isImageLoaded) return;
+            imgSizeInfo.textContent = `${baseCanvas.width} × ${baseCanvas.height}px`;
+            canvasWInput.value = baseCanvas.width;
+            canvasHInput.value = baseCanvas.height;
+        }
+
+        // 선택박스/핸들 없는 순수 합성 결과를 ctx에 그림
+        function renderComposite(ctx) {
+            ctx.clearRect(0, 0, baseCanvas.width, baseCanvas.height);
+
+            if (bgVisible) {
+                ctx.drawImage(baseCanvas, 0, 0);
+            }
+
+            for (const layer of layers) {
+                if (!layer.visible) continue;
+                ctx.save();
+                ctx.globalAlpha = layer.opacity;
+                ctx.drawImage(layer.image, layer.x, layer.y, layer.width, layer.height);
+                ctx.restore();
+            }
+        }
+
+        function getLayerHandles(layer) {
+            return {
+                nw: { x: layer.x, y: layer.y },
+                ne: { x: layer.x + layer.width, y: layer.y },
+                sw: { x: layer.x, y: layer.y + layer.height },
+                se: { x: layer.x + layer.width, y: layer.y + layer.height }
+            };
+        }
+
+        function renderDisplayCanvas() {
+            if (!isImageLoaded) return;
+
+            displayCanvas.width = baseCanvas.width;
+            displayCanvas.height = baseCanvas.height;
+            applyZoom(zoom);
+
+            // 1) 배경 + 보이는 레이어들 합성
+            renderComposite(displayCtx);
+
+            const pxScale = displayCanvas.width / (displayCanvas.getBoundingClientRect().width || displayCanvas.width);
+
+            // 2) 마우스로 지정한 사각 선택 영역 (점선 테두리)
+            if (selectionRect && selectionRect.width > 0 && selectionRect.height > 0) {
+                const { x, y, width, height } = selectionRect;
+                displayCtx.save();
+
+                // 내부 반투명 하이라이트
+                displayCtx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+                displayCtx.fillRect(x, y, width, height);
+
+                // 흰색 바탕선 + 어두운 점선으로 밝은/어두운 배경 모두에서 잘 보이도록 표시
+                const lineW = Math.max(1, 1.5 * pxScale);
+                displayCtx.lineWidth = lineW;
+                displayCtx.strokeStyle = '#FFFFFF';
+                displayCtx.strokeRect(x, y, width, height);
+
+                displayCtx.strokeStyle = '#111827';
+                displayCtx.setLineDash([5 * pxScale, 5 * pxScale]);
+                displayCtx.strokeRect(x, y, width, height);
+
+                displayCtx.restore();
+            }
+
+            // 3) 활성 오브젝트 레이어 바운딩 박스 & 모서리 리사이즈 핸들
+            const activeLayer = getActiveLayer();
+            if (activeLayer && activeLayer.visible) {
+                const lineW = Math.max(1, 2 * pxScale);
+                const handleSize = HANDLE_SCREEN_SIZE * pxScale;
+
+                displayCtx.save();
+                displayCtx.strokeStyle = '#0EA5E9';
+                displayCtx.lineWidth = lineW;
+                displayCtx.strokeRect(activeLayer.x, activeLayer.y, activeLayer.width, activeLayer.height);
+
+                const handles = getLayerHandles(activeLayer);
+                for (const key of Object.keys(handles)) {
+                    const h = handles[key];
+                    displayCtx.fillStyle = '#FFFFFF';
+                    displayCtx.strokeStyle = '#0284C7';
+                    displayCtx.lineWidth = Math.max(1, 1.5 * pxScale);
+                    displayCtx.fillRect(h.x - handleSize / 2, h.y - handleSize / 2, handleSize, handleSize);
+                    displayCtx.strokeRect(h.x - handleSize / 2, h.y - handleSize / 2, handleSize, handleSize);
+                }
+                displayCtx.restore();
+            }
+        }
+
+        function updateSelectionPanel() {
+            if (!isImageLoaded || !selectionRect || selectionRect.width <= 0 || selectionRect.height <= 0) {
+                noSelectionMsg.classList.remove('hidden');
+                selectionPanel.classList.add('hidden');
+                return;
+            }
+
+            noSelectionMsg.classList.add('hidden');
+            selectionPanel.classList.remove('hidden');
+
+            const { x, y, width, height } = selectionRect;
+            selectedCoord.textContent = `시작: (${x}, ${y})`;
+            selectedSize.textContent = `크기: ${width} × ${height}px`;
+
+            previewCanvas.width = width;
+            previewCanvas.height = height;
+            previewCtx.clearRect(0, 0, width, height);
+            previewCtx.drawImage(baseCanvas, x, y, width, height, 0, 0, width, height);
+        }
+
+        function updateLayerToolbarState() {
+            const activeIdx = activeLayerId === 'bg' ? -1 : layers.findIndex(l => l.id === activeLayerId);
+            const hasObj = activeIdx !== -1;
+
+            layerCountBadge.textContent = `${layers.length + (isImageLoaded ? 1 : 0)}개`;
+            btnLayerUp.disabled = !hasObj || activeIdx >= layers.length - 1;
+            btnLayerDown.disabled = !hasObj || activeIdx <= 0;
+            btnLayerDup.disabled = !hasObj;
+            btnLayerDelete.disabled = !hasObj;
+            btnFlatten.disabled = !isImageLoaded || layers.length === 0;
+        }
+
+        function renderLayerProps() {
+            const layer = getActiveLayer();
+            if (!layer) {
+                noLayerPropsMsg.classList.remove('hidden');
+                layerPropsForm.classList.add('hidden');
+                return;
+            }
+
+            noLayerPropsMsg.classList.add('hidden');
+            layerPropsForm.classList.remove('hidden');
+
+            if (document.activeElement !== propName) propName.value = layer.name;
+            if (document.activeElement !== propX) propX.value = Math.round(layer.x);
+            if (document.activeElement !== propY) propY.value = Math.round(layer.y);
+            if (document.activeElement !== propW) propW.value = Math.round(layer.width);
+            if (document.activeElement !== propH) propH.value = Math.round(layer.height);
+
+            const opPct = Math.round(layer.opacity * 100);
+            propOpacity.value = opPct;
+            propOpacityLabel.textContent = `${opPct}%`;
+        }
+
+        function makeEyeSvg(visible) {
+            if (visible) {
+                return `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>`;
+            }
+            return `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+            </svg>`;
+        }
+
+        function drawThumbnail(canvas, source) {
+            const ctx = canvas.getContext('2d');
+            const size = 32;
+            canvas.width = size;
+            canvas.height = size;
+            ctx.clearRect(0, 0, size, size);
+            const sw = source.width || 1;
+            const sh = source.height || 1;
+            const scale = Math.min(size / sw, size / sh);
+            const dw = sw * scale;
+            const dh = sh * scale;
+            ctx.drawImage(source, (size - dw) / 2, (size - dh) / 2, dw, dh);
+        }
+
+        function renderLayerList() {
+            layerList.innerHTML = '';
+
+            if (!isImageLoaded) {
+                layerList.innerHTML = '<div class="text-center py-4 text-xs text-gray-400">이미지를 먼저 불러와주세요.</div>';
+                updateLayerToolbarState();
+                return;
+            }
+
+            // 오브젝트 레이어 (최상위 레이어가 목록 맨 위에 오도록 역순 렌더링)
+            for (let i = layers.length - 1; i >= 0; i--) {
+                const layer = layers[i];
+                const isSelected = activeLayerId === layer.id;
+
+                const row = document.createElement('div');
+                row.className = `layer-item flex items-center gap-2 px-2 py-1.5 rounded-xl border cursor-pointer transition-colors ${
+                    isSelected
+                        ? 'bg-indigo-50 border-indigo-400 shadow-sm'
+                        : 'bg-white border-gray-200 hover:bg-gray-50'
+                }`;
+                row.draggable = true;
+                row.dataset.layerId = String(layer.id);
+
+                // 눈(표시/숨김) 버튼
+                const eyeBtn = document.createElement('button');
+                eyeBtn.type = 'button';
+                eyeBtn.title = layer.visible ? '숨기기' : '보이기';
+                eyeBtn.className = 'p-1 rounded hover:bg-gray-200/70 flex-shrink-0';
+                eyeBtn.innerHTML = makeEyeSvg(layer.visible);
+                eyeBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    pushHistory(layer.visible ? '레이어 숨기기' : '레이어 보이기');
+                    layer.visible = !layer.visible;
+                    renderAll();
+                });
+
+                // 썸네일
+                const thumbWrap = document.createElement('div');
+                thumbWrap.className = 'w-8 h-8 checkerboard-sm rounded border border-gray-300 flex-shrink-0 overflow-hidden';
+                const thumbCanvas = document.createElement('canvas');
+                thumbCanvas.className = 'w-8 h-8';
+                drawThumbnail(thumbCanvas, layer.image);
+                thumbWrap.appendChild(thumbCanvas);
+
+                // 이름 및 위치 요약
+                const info = document.createElement('div');
+                info.className = 'min-w-0 flex-grow';
+                const nameEl = document.createElement('div');
+                nameEl.className = `text-xs font-medium truncate ${layer.visible ? 'text-gray-900' : 'text-gray-400 line-through'}`;
+                nameEl.textContent = layer.name;
+                const posEl = document.createElement('div');
+                posEl.className = 'text-[10px] text-gray-500';
+                posEl.textContent = `X:${Math.round(layer.x)} Y:${Math.round(layer.y)} · ${Math.round(layer.width)}×${Math.round(layer.height)}`;
+                info.appendChild(nameEl);
+                info.appendChild(posEl);
+
+                row.appendChild(eyeBtn);
+                row.appendChild(thumbWrap);
+                row.appendChild(info);
+
+                // 클릭 시 레이어 선택 및 이동 도구로 전환
+                row.addEventListener('click', () => {
+                    activeLayerId = layer.id;
+                    setToolMode('move');
+                    renderAll();
+                });
+
+                // 드래그 앤 드롭으로 레이어 순서 변경
+                row.addEventListener('dragstart', (e) => {
+                    draggedLayerListId = layer.id;
+                    row.classList.add('dragging');
+                    e.dataTransfer.effectAllowed = 'move';
+                });
+                row.addEventListener('dragend', () => {
+                    draggedLayerListId = null;
+                    row.classList.remove('dragging');
+                    document.querySelectorAll('.layer-item').forEach(el => {
+                        el.classList.remove('drag-over-top', 'drag-over-bottom');
+                    });
+                });
+                row.addEventListener('dragover', (e) => {
+                    if (draggedLayerListId === null || draggedLayerListId === layer.id) return;
+                    e.preventDefault();
+                    const rect = row.getBoundingClientRect();
+                    const isTop = (e.clientY - rect.top) < rect.height / 2;
+                    row.classList.toggle('drag-over-top', isTop);
+                    row.classList.toggle('drag-over-bottom', !isTop);
+                });
+                row.addEventListener('dragleave', () => {
+                    row.classList.remove('drag-over-top', 'drag-over-bottom');
+                });
+                row.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    row.classList.remove('drag-over-top', 'drag-over-bottom');
+                    if (draggedLayerListId === null || draggedLayerListId === layer.id) return;
+
+                    const fromIdx = layers.findIndex(l => l.id === draggedLayerListId);
+                    if (fromIdx === -1) return;
+                    // 목록이 역순이므로 위쪽(isTop)에 놓으면 배열에서 더 뒤(상위)로 삽입
+                    const rect = row.getBoundingClientRect();
+                    const isTop = (e.clientY - rect.top) < rect.height / 2;
+                    const tempWithout = layers.filter(l => l.id !== draggedLayerListId);
+                    const targetIdx = tempWithout.findIndex(l => l.id === layer.id);
+                    const insertIdx = isTop ? targetIdx + 1 : targetIdx;
+                    if (insertIdx === fromIdx) return;
+
+                    pushHistory('레이어 순서 변경');
+                    const [moved] = layers.splice(fromIdx, 1);
+                    layers.splice(insertIdx, 0, moved);
+
+                    renderAll();
+                });
+
+                layerList.appendChild(row);
+            }
+
+            // 고정 배경(스프라이트 시트) 레이어
+            const bgRow = document.createElement('div');
+            const isBgSelected = activeLayerId === 'bg';
+            bgRow.className = `flex items-center gap-2 px-2 py-1.5 rounded-xl border cursor-pointer transition-colors ${
+                isBgSelected
+                    ? 'bg-indigo-50 border-indigo-400 shadow-sm'
+                    : 'bg-gray-50 border-gray-200 hover:bg-gray-100'
+            }`;
+
+            const bgEyeBtn = document.createElement('button');
+            bgEyeBtn.type = 'button';
+            bgEyeBtn.title = bgVisible ? '배경 숨기기' : '배경 보이기';
+            bgEyeBtn.className = 'p-1 rounded hover:bg-gray-200/70 flex-shrink-0';
+            bgEyeBtn.innerHTML = makeEyeSvg(bgVisible);
+            bgEyeBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                pushHistory(bgVisible ? '배경 숨기기' : '배경 보이기');
+                bgVisible = !bgVisible;
+                renderAll();
+            });
+
+            const bgThumbWrap = document.createElement('div');
+            bgThumbWrap.className = 'w-8 h-8 checkerboard-sm rounded border border-gray-300 flex-shrink-0 overflow-hidden';
+            const bgThumbCanvas = document.createElement('canvas');
+            bgThumbCanvas.className = 'w-8 h-8';
+            drawThumbnail(bgThumbCanvas, baseCanvas);
+            bgThumbWrap.appendChild(bgThumbCanvas);
+
+            const bgInfo = document.createElement('div');
+            bgInfo.className = 'min-w-0 flex-grow';
+            const bgName = document.createElement('div');
+            bgName.className = `text-xs font-medium truncate ${bgVisible ? 'text-gray-800' : 'text-gray-400 line-through'}`;
+            bgName.textContent = '배경 (스프라이트 시트)';
+            const bgSub = document.createElement('div');
+            bgSub.className = 'text-[10px] text-gray-500';
+            bgSub.textContent = `${baseCanvas.width}×${baseCanvas.height}px · 고정`;
+            bgInfo.appendChild(bgName);
+            bgInfo.appendChild(bgSub);
+
+            bgRow.appendChild(bgEyeBtn);
+            bgRow.appendChild(bgThumbWrap);
+            bgRow.appendChild(bgInfo);
+            bgRow.addEventListener('click', () => {
+                activeLayerId = 'bg';
+                renderAll();
+            });
+
+            layerList.appendChild(bgRow);
+            updateLayerToolbarState();
+        }
+
+        function renderAll() {
+            renderDisplayCanvas();
+            updateSelectionPanel();
+            renderLayerList();
+            renderLayerProps();
+        }
+
+        // --- 5. 선택 영역 삭제 & 오브젝트 레이어 추가 헬퍼 ---
+        function deleteSelectedRegion() {
+            if (!isImageLoaded || !selectionRect || selectionRect.width <= 0 || selectionRect.height <= 0) return;
+
+            const { x, y, width, height } = selectionRect;
+            pushHistory('영역 삭제');
+            baseCtx.clearRect(x, y, width, height);
+            if (rawBasePixels) {
+                const nextData = new Uint8ClampedArray(rawBasePixels.data);
+                const rw = rawBasePixels.width;
+                const rh = rawBasePixels.height;
+                const x1 = clamp(x, 0, rw);
+                const y1 = clamp(y, 0, rh);
+                const x2 = clamp(x + width, 0, rw);
+                const y2 = clamp(y + height, 0, rh);
+                const rowLen = (x2 - x1) * 4;
+                if (rowLen > 0) {
+                    for (let py = y1; py < y2; py++) {
+                        const off = (py * rw + x1) * 4;
+                        nextData.fill(0, off, off + rowLen);
+                    }
+                }
+                rawBasePixels = { width: rw, height: rh, data: nextData };
+            }
+            refreshBaseSnapshot();
+            selectionRect = null;
+            activeLayerId = 'bg';
+            renderAll();
+            showToast(`(${x}, ${y}) 위치의 ${width}×${height}px 영역이 삭제되었습니다.`);
+        }
+
+        async function readImageFile(file, callback) {
+            let decodedPixels = null;
+            try {
+                const arrBuf = await file.arrayBuffer();
+                decodedPixels = await decodePngStraightAlpha(arrBuf);
+            } catch (_) {
+                decodedPixels = null;
+            }
+            const objUrl = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => {
+                URL.revokeObjectURL(objUrl);
+                const validRaw = decodedPixels && decodedPixels.width === img.width && decodedPixels.height === img.height
+                    ? decodedPixels
+                    : null;
+                callback(img, validRaw);
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(objUrl);
+                showToast('이미지를 불러오는 데 실패했습니다.');
+            };
+            img.src = objUrl;
+        }
+
+        function fitDimensions(srcW, srcH, maxW, maxH) {
+            const scale = Math.min(maxW / srcW, maxH / srcH);
+            return {
+                width: Math.max(1, Math.round(srcW * scale)),
+                height: Math.max(1, Math.round(srcH * scale))
+            };
+        }
+
+        function addObjectLayerFromFile(file, { targetRect = null, clearRectFirst = false } = {}) {
+            if (!isImageLoaded) {
+                showToast('먼저 스프라이트 이미지를 불러와주세요.');
+                return;
+            }
+
+            readImageFile(file, (img, layerRawPixels) => {
+                let width, height, x, y;
+                pushHistory(clearRectFirst && targetRect ? '새 레이어로 대체' : '레이어 추가');
+
+                if (targetRect && targetRect.width > 0 && targetRect.height > 0) {
+                    if (clearRectFirst) {
+                        baseCtx.clearRect(targetRect.x, targetRect.y, targetRect.width, targetRect.height);
+                        if (rawBasePixels) {
+                            const nextData = new Uint8ClampedArray(rawBasePixels.data);
+                            const rw = rawBasePixels.width;
+                            const rh = rawBasePixels.height;
+                            const x1 = clamp(targetRect.x, 0, rw);
+                            const y1 = clamp(targetRect.y, 0, rh);
+                            const x2 = clamp(targetRect.x + targetRect.width, 0, rw);
+                            const y2 = clamp(targetRect.y + targetRect.height, 0, rh);
+                            const rowLen = (x2 - x1) * 4;
+                            if (rowLen > 0) {
+                                for (let py = y1; py < y2; py++) {
+                                    const off = (py * rw + x1) * 4;
+                                    nextData.fill(0, off, off + rowLen);
+                                }
+                            }
+                            rawBasePixels = { width: rw, height: rh, data: nextData };
+                        }
+                        refreshBaseSnapshot();
+                    }
+                    const fitted = fitDimensions(img.width, img.height, targetRect.width, targetRect.height);
+                    width = fitted.width;
+                    height = fitted.height;
+                    x = Math.round(targetRect.x + (targetRect.width - width) / 2);
+                    y = Math.round(targetRect.y + (targetRect.height - height) / 2);
+                } else {
+                    const fitted = img.width > baseCanvas.width || img.height > baseCanvas.height
+                        ? fitDimensions(img.width, img.height, baseCanvas.width, baseCanvas.height)
+                        : { width: img.width, height: img.height };
+                    width = fitted.width;
+                    height = fitted.height;
+                    x = Math.round((baseCanvas.width - width) / 2);
+                    y = Math.round((baseCanvas.height - height) / 2);
+                }
+
+                const cleanBaseName = file.name ? file.name.replace(/\.[^.]+$/, '') : `오브젝트 ${nextLayerId}`;
+                const layer = {
+                    id: nextLayerId++,
+                    name: cleanBaseName,
+                    image: img,
+                    rawPixels: layerRawPixels || null,
+                    x,
+                    y,
+                    width,
+                    height,
+                    visible: true,
+                    opacity: 1
+                };
+
+                layers.push(layer);
+                activeLayerId = layer.id;
+                if (clearRectFirst) {
+                    selectionRect = null;
+                }
+                setToolMode('move');
+                renderAll();
+
+                if (clearRectFirst && targetRect) {
+                    showToast(`선택 영역을 비우고 "${layer.name}" 레이어를 추가했습니다.`);
+                } else {
+                    showToast(`"${layer.name}" 레이어가 추가되었습니다. 드래그나 방향키로 이동하세요.`);
+                }
+            });
+        }
+
+        // --- 6. 히트 테스트 (핸들 및 레이어) ---
+        function hitTestHandle(layer, canvasX, canvasY, pxScale) {
+            if (!layer || !layer.visible) return null;
+            const threshold = (HANDLE_SCREEN_SIZE * pxScale) * 0.85;
+            const handles = getLayerHandles(layer);
+            for (const key of ['nw', 'ne', 'sw', 'se']) {
+                const h = handles[key];
+                if (Math.abs(canvasX - h.x) <= threshold && Math.abs(canvasY - h.y) <= threshold) {
+                    return key;
+                }
+            }
+            return null;
+        }
+
+        function hitTestLayers(canvasX, canvasY) {
+            for (let i = layers.length - 1; i >= 0; i--) {
+                const l = layers[i];
+                if (!l.visible) continue;
+                if (canvasX >= l.x && canvasX <= l.x + l.width && canvasY >= l.y && canvasY <= l.y + l.height) {
+                    return l;
+                }
+            }
+            return null;
+        }
+
+        function cursorForHandle(handle) {
+            if (handle === 'nw' || handle === 'se') return 'nwse-resize';
+            if (handle === 'ne' || handle === 'sw') return 'nesw-resize';
+            return 'default';
+        }
+
+        // --- 7. 캔버스 포인터 이벤트 (영역 선택 / 드래그 이동 / 리사이즈) ---
+        displayCanvas.addEventListener('pointerdown', (e) => {
+            if (!isImageLoaded || e.button !== 0) return;
+
+            const pt = getCanvasPoint(e.clientX, e.clientY);
+
+            // 1) 영역 선택 모드: 마우스 드래그로 사각 영역 지정
+            if (toolMode === 'select') {
+                const startX = Math.round(clamp(pt.x, 0, baseCanvas.width));
+                const startY = Math.round(clamp(pt.y, 0, baseCanvas.height));
+                activeLayerId = 'bg';
+                selectionRect = { x: startX, y: startY, width: 0, height: 0 };
+                interaction = {
+                    type: 'select',
+                    startX,
+                    startY
+                };
+                displayCanvas.setPointerCapture(e.pointerId);
+                renderDisplayCanvas();
+                renderLayerList();
+                renderLayerProps();
+                return;
+            }
+
+            // 2) 이동 모드: 오브젝트 핸들 & 바운딩 박스 판별
+            const activeLayer = getActiveLayer();
+            const handle = hitTestHandle(activeLayer, pt.x, pt.y, pt.scaleX);
+            if (handle) {
+                interaction = {
+                    type: 'resize',
+                    handle,
+                    layerId: activeLayer.id,
+                    startX: pt.x,
+                    startY: pt.y,
+                    origX: activeLayer.x,
+                    origY: activeLayer.y,
+                    origW: activeLayer.width,
+                    origH: activeLayer.height,
+                    aspectRatio: activeLayer.width / Math.max(1, activeLayer.height),
+                    beforeSnapshot: createHistorySnapshot('레이어 크기 조절'),
+                    changed: false
+                };
+                displayCanvas.setPointerCapture(e.pointerId);
+                return;
+            }
+
+            const hitLayer = hitTestLayers(pt.x, pt.y);
+            if (hitLayer) {
+                activeLayerId = hitLayer.id;
+                interaction = {
+                    type: 'move',
+                    layerId: hitLayer.id,
+                    startX: pt.x,
+                    startY: pt.y,
+                    origX: hitLayer.x,
+                    origY: hitLayer.y,
+                    beforeSnapshot: createHistorySnapshot('레이어 이동'),
+                    changed: false
+                };
+                displayCanvas.setPointerCapture(e.pointerId);
+                displayCanvas.style.cursor = 'grabbing';
+                renderAll();
+                return;
+            }
+
+            // 빈 공간 클릭 시 레이어 선택 해제
+            activeLayerId = 'bg';
+            renderAll();
+        });
+
+        displayCanvas.addEventListener('pointermove', (e) => {
+            if (!isImageLoaded) return;
+            const pt = getCanvasPoint(e.clientX, e.clientY);
+
+            if (interaction) {
+                if (interaction.type === 'select') {
+                    const curX = Math.round(clamp(pt.x, 0, baseCanvas.width));
+                    const curY = Math.round(clamp(pt.y, 0, baseCanvas.height));
+                    const x = Math.min(interaction.startX, curX);
+                    const y = Math.min(interaction.startY, curY);
+                    const width = Math.abs(curX - interaction.startX);
+                    const height = Math.abs(curY - interaction.startY);
+                    selectionRect = { x, y, width, height };
+                    renderDisplayCanvas();
+                    updateSelectionPanel();
+                    return;
+                }
+
+                const layer = getLayerById(interaction.layerId);
+                if (!layer) return;
+
+                if (interaction.type === 'move') {
+                    const nextX = Math.round(interaction.origX + (pt.x - interaction.startX));
+                    const nextY = Math.round(interaction.origY + (pt.y - interaction.startY));
+                    if (nextX !== layer.x || nextY !== layer.y) {
+                        interaction.changed = true;
+                        layer.x = nextX;
+                        layer.y = nextY;
+                    }
+                } else if (interaction.type === 'resize') {
+                    const dx = pt.x - interaction.startX;
+                    const dy = pt.y - interaction.startY;
+                    const minSize = 4;
+                    const keepRatio = propKeepRatio.checked !== e.shiftKey;
+
+                    let newX = interaction.origX;
+                    let newY = interaction.origY;
+                    let newW = interaction.origW;
+                    let newH = interaction.origH;
+
+                    if (interaction.handle === 'se') {
+                        newW = Math.max(minSize, interaction.origW + dx);
+                        newH = keepRatio ? newW / interaction.aspectRatio : Math.max(minSize, interaction.origH + dy);
+                    } else if (interaction.handle === 'sw') {
+                        newW = Math.max(minSize, interaction.origW - dx);
+                        newH = keepRatio ? newW / interaction.aspectRatio : Math.max(minSize, interaction.origH + dy);
+                        newX = interaction.origX + (interaction.origW - newW);
+                    } else if (interaction.handle === 'ne') {
+                        newW = Math.max(minSize, interaction.origW + dx);
+                        newH = keepRatio ? newW / interaction.aspectRatio : Math.max(minSize, interaction.origH - dy);
+                        newY = interaction.origY + (interaction.origH - newH);
+                    } else if (interaction.handle === 'nw') {
+                        newW = Math.max(minSize, interaction.origW - dx);
+                        newH = keepRatio ? newW / interaction.aspectRatio : Math.max(minSize, interaction.origH - dy);
+                        newX = interaction.origX + (interaction.origW - newW);
+                        newY = interaction.origY + (interaction.origH - newH);
+                    }
+
+                    const finalX = Math.round(newX);
+                    const finalY = Math.round(newY);
+                    const finalW = Math.max(minSize, Math.round(newW));
+                    const finalH = Math.max(minSize, Math.round(newH));
+                    if (finalX !== layer.x || finalY !== layer.y || finalW !== layer.width || finalH !== layer.height) {
+                        interaction.changed = true;
+                        layer.x = finalX;
+                        layer.y = finalY;
+                        layer.width = finalW;
+                        layer.height = finalH;
+                    }
+                }
+
+                renderDisplayCanvas();
+                renderLayerProps();
+                return;
+            }
+
+            // 드래그 중이 아닐 때 커서 피드백
+            if (toolMode === 'select') {
+                displayCanvas.style.cursor = 'crosshair';
+                return;
+            }
+            const activeLayer = getActiveLayer();
+            const handle = hitTestHandle(activeLayer, pt.x, pt.y, pt.scaleX);
+            if (handle) {
+                displayCanvas.style.cursor = cursorForHandle(handle);
+            } else if (hitTestLayers(pt.x, pt.y)) {
+                displayCanvas.style.cursor = 'move';
+            } else {
+                displayCanvas.style.cursor = 'default';
+            }
+        });
+
+        function endInteraction(e) {
+            if (!interaction) return;
+            const prevInteraction = interaction;
+            if (displayCanvas.hasPointerCapture && e.pointerId !== undefined) {
+                try { displayCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+            }
+            interaction = null;
+
+            if (prevInteraction.type === 'select') {
+                // 단순 클릭(크기 0)이면 선택 해제
+                if (!selectionRect || selectionRect.width < 1 || selectionRect.height < 1) {
+                    selectionRect = null;
+                }
+                renderAll();
+            } else {
+                if (prevInteraction.changed && prevInteraction.beforeSnapshot) {
+                    pushHistorySnapshot(prevInteraction.beforeSnapshot);
+                }
+                displayCanvas.style.cursor = toolMode === 'move' ? 'move' : 'crosshair';
+                renderLayerList();
+            }
+        }
+
+        displayCanvas.addEventListener('pointerup', endInteraction);
+        displayCanvas.addEventListener('pointercancel', endInteraction);
+
+        // --- 8. 키보드 단축키 & 방향키 ---
+        document.addEventListener('keydown', (e) => {
+            if (!isImageLoaded) return;
+            const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+            if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+            // 실행 취소 (Ctrl+Z / Cmd+Z)
+            if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+                e.preventDefault();
+                undoLastAction();
+                return;
+            }
+
+            if (e.key === 'Escape') {
+                if (selectionRect) {
+                    selectionRect = null;
+                    renderAll();
+                }
+                return;
+            }
+
+            if (e.key === 'm' || e.key === 'M') {
+                setToolMode('select');
+                return;
+            }
+            if (e.key === 'v' || e.key === 'V') {
+                setToolMode('move');
+                return;
+            }
+
+            // Delete / Backspace: 활성 레이어가 있으면 레이어 삭제, 아니면 선택 영역 삭제
+            if (e.key === 'Delete' || e.key === 'Backspace') {
+                const layer = getActiveLayer();
+                if (layer) {
+                    e.preventDefault();
+                    deleteActiveLayer();
+                } else if (selectionRect && selectionRect.width > 0 && selectionRect.height > 0) {
+                    e.preventDefault();
+                    deleteSelectedRegion();
+                }
+                return;
+            }
+
+            const layer = getActiveLayer();
+            if (!layer) return;
+
+            const step = e.shiftKey ? 10 : 1;
+            let dx = 0;
+            let dy = 0;
+
+            if (e.key === 'ArrowLeft') {
+                dx = -step;
+            } else if (e.key === 'ArrowRight') {
+                dx = step;
+            } else if (e.key === 'ArrowUp') {
+                dy = -step;
+            } else if (e.key === 'ArrowDown') {
+                dy = step;
+            }
+
+            if (dx !== 0 || dy !== 0) {
+                e.preventDefault();
+                pushHistory('레이어 이동');
+                layer.x = Math.round(layer.x + dx);
+                layer.y = Math.round(layer.y + dy);
+                renderDisplayCanvas();
+                renderLayerProps();
+                renderLayerList();
+            }
+        });
+
+        // --- 9. 선택 영역 편집 버튼 이벤트 ---
+        btnDeleteSelection.addEventListener('click', deleteSelectedRegion);
+
+        btnClearSelection.addEventListener('click', () => {
+            selectionRect = null;
+            renderAll();
+        });
+
+        replaceInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file || !selectionRect || selectionRect.width <= 0 || selectionRect.height <= 0) return;
+            addObjectLayerFromFile(file, {
+                targetRect: { ...selectionRect },
+                clearRectFirst: true
+            });
+            e.target.value = '';
+        });
+
+        addAtSelectionInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file || !selectionRect || selectionRect.width <= 0 || selectionRect.height <= 0) return;
+            addObjectLayerFromFile(file, {
+                targetRect: { ...selectionRect },
+                clearRectFirst: false
+            });
+            e.target.value = '';
+        });
+
+        addLayerInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const targetRect = (selectionRect && selectionRect.width > 0 && selectionRect.height > 0)
+                ? { ...selectionRect }
+                : null;
+            addObjectLayerFromFile(file, { targetRect, clearRectFirst: false });
+            e.target.value = '';
+        });
+
+        // --- 10. 레이어 패널 버튼 이벤트 ---
+        function deleteActiveLayer() {
+            const idx = layers.findIndex(l => l.id === activeLayerId);
+            if (idx === -1) return;
+            pushHistory('레이어 삭제');
+            const [removed] = layers.splice(idx, 1);
+            if (layers.length > 0) {
+                activeLayerId = layers[Math.min(idx, layers.length - 1)].id;
+            } else {
+                activeLayerId = 'bg';
+            }
+            renderAll();
+            showToast(`"${removed.name}" 레이어가 삭제되었습니다.`);
+        }
+
+        btnLayerUp.addEventListener('click', () => {
+            const idx = layers.findIndex(l => l.id === activeLayerId);
+            if (idx === -1 || idx >= layers.length - 1) return;
+            pushHistory('레이어 순서 변경');
+            [layers[idx], layers[idx + 1]] = [layers[idx + 1], layers[idx]];
+            renderAll();
+        });
+
+        btnLayerDown.addEventListener('click', () => {
+            const idx = layers.findIndex(l => l.id === activeLayerId);
+            if (idx <= 0) return;
+            pushHistory('레이어 순서 변경');
+            [layers[idx], layers[idx - 1]] = [layers[idx - 1], layers[idx]];
+            renderAll();
+        });
+
+        btnLayerDup.addEventListener('click', () => {
+            const layer = getActiveLayer();
+            if (!layer) return;
+            pushHistory('레이어 복제');
+            const copy = {
+                ...layer,
+                id: nextLayerId++,
+                name: `${layer.name} 사본`,
+                x: layer.x + 8,
+                y: layer.y + 8
+            };
+            const idx = layers.findIndex(l => l.id === layer.id);
+            layers.splice(idx + 1, 0, copy);
+            activeLayerId = copy.id;
+            renderAll();
+            showToast(`"${copy.name}" 레이어가 복제되었습니다.`);
+        });
+
+        btnLayerDelete.addEventListener('click', deleteActiveLayer);
+
+        function composeStraightAlphaPixels() {
+            const w = baseCanvas.width;
+            const h = baseCanvas.height;
+            if (!rawBasePixels || rawBasePixels.width !== w || rawBasePixels.height !== h) {
+                return null;
+            }
+            const out = bgVisible ? new Uint8ClampedArray(rawBasePixels.data) : new Uint8ClampedArray(w * h * 4);
+            for (const layer of layers) {
+                if (!layer.visible || layer.opacity <= 0) continue;
+                const isExactSize = layer.width === layer.image.width && layer.height === layer.image.height;
+                if (layer.rawPixels && isExactSize) {
+                    blendStraightAlphaOver(
+                        out, w, h,
+                        layer.rawPixels.data, layer.rawPixels.width, layer.rawPixels.height,
+                        Math.round(layer.x), Math.round(layer.y), layer.opacity
+                    );
+                } else {
+                    const tmp = document.createElement('canvas');
+                    tmp.width = Math.max(1, Math.round(layer.width));
+                    tmp.height = Math.max(1, Math.round(layer.height));
+                    tmp.getContext('2d').drawImage(layer.image, 0, 0, tmp.width, tmp.height);
+                    const imgData = tmp.getContext('2d').getImageData(0, 0, tmp.width, tmp.height);
+                    blendStraightAlphaOver(
+                        out, w, h,
+                        imgData.data, tmp.width, tmp.height,
+                        Math.round(layer.x), Math.round(layer.y), layer.opacity
+                    );
+                }
+            }
+            return { width: w, height: h, data: out };
+        }
+
+        btnFlatten.addEventListener('click', () => {
+            if (!isImageLoaded || layers.length === 0) return;
+            pushHistory('레이어 병합');
+
+            const mergedRaw = composeStraightAlphaPixels();
+            const merged = document.createElement('canvas');
+            merged.width = baseCanvas.width;
+            merged.height = baseCanvas.height;
+            renderComposite(merged.getContext('2d'));
+
+            baseCtx.clearRect(0, 0, baseCanvas.width, baseCanvas.height);
+            baseCtx.drawImage(merged, 0, 0);
+            rawBasePixels = mergedRaw;
+            refreshBaseSnapshot();
+
+            layers = [];
+            bgVisible = true;
+            activeLayerId = 'bg';
+            renderAll();
+            showToast('모든 레이어를 배경에 병합했습니다.');
+        });
+
+        // --- 11. 선택 레이어 속성 입력 이벤트 ---
+        function beginPropEdit(key, label) {
+            propEditState = {
+                key,
+                label,
+                snapshot: createHistorySnapshot(label),
+                committed: false
+            };
+        }
+
+        function commitPropEdit(key, label) {
+            if (!propEditState || propEditState.key !== key) {
+                beginPropEdit(key, label);
+            }
+            if (propEditState && !propEditState.committed) {
+                pushHistorySnapshot(propEditState.snapshot);
+                propEditState.committed = true;
+            }
+        }
+
+        function endPropEdit(key) {
+            if (propEditState && propEditState.key === key) {
+                propEditState = null;
+            }
+        }
+
+        function bindPropHistory(el, key, label) {
+            el.addEventListener('focus', () => beginPropEdit(key, label));
+            el.addEventListener('pointerdown', () => beginPropEdit(key, label));
+            el.addEventListener('blur', () => endPropEdit(key));
+            el.addEventListener('change', () => endPropEdit(key));
+        }
+
+        bindPropHistory(propName, 'name', '레이어 이름 변경');
+        bindPropHistory(propX, 'x', '레이어 위치 변경');
+        bindPropHistory(propY, 'y', '레이어 위치 변경');
+        bindPropHistory(propW, 'w', '레이어 크기 변경');
+        bindPropHistory(propH, 'h', '레이어 크기 변경');
+        bindPropHistory(propOpacity, 'opacity', '레이어 불투명도 변경');
+
+        propName.addEventListener('input', () => {
+            const layer = getActiveLayer();
+            if (!layer) return;
+            commitPropEdit('name', '레이어 이름 변경');
+            layer.name = propName.value;
+            renderLayerList();
+        });
+
+        propX.addEventListener('input', () => {
+            const layer = getActiveLayer();
+            if (!layer) return;
+            const v = parseFloat(propX.value);
+            if (!Number.isNaN(v)) {
+                commitPropEdit('x', '레이어 위치 변경');
+                layer.x = Math.round(v);
+                renderDisplayCanvas();
+                renderLayerList();
+            }
+        });
+
+        propY.addEventListener('input', () => {
+            const layer = getActiveLayer();
+            if (!layer) return;
+            const v = parseFloat(propY.value);
+            if (!Number.isNaN(v)) {
+                commitPropEdit('y', '레이어 위치 변경');
+                layer.y = Math.round(v);
+                renderDisplayCanvas();
+                renderLayerList();
+            }
+        });
+
+        propW.addEventListener('input', () => {
+            const layer = getActiveLayer();
+            if (!layer) return;
+            const v = parseFloat(propW.value);
+            if (!Number.isNaN(v) && v >= 1) {
+                commitPropEdit('w', '레이어 크기 변경');
+                const ratio = layer.image.width / Math.max(1, layer.image.height);
+                layer.width = Math.round(v);
+                if (propKeepRatio.checked) {
+                    layer.height = Math.max(1, Math.round(layer.width / ratio));
+                    propH.value = layer.height;
+                }
+                renderDisplayCanvas();
+                renderLayerList();
+            }
+        });
+
+        propH.addEventListener('input', () => {
+            const layer = getActiveLayer();
+            if (!layer) return;
+            const v = parseFloat(propH.value);
+            if (!Number.isNaN(v) && v >= 1) {
+                commitPropEdit('h', '레이어 크기 변경');
+                const ratio = layer.image.width / Math.max(1, layer.image.height);
+                layer.height = Math.round(v);
+                if (propKeepRatio.checked) {
+                    layer.width = Math.max(1, Math.round(layer.height * ratio));
+                    propW.value = layer.width;
+                }
+                renderDisplayCanvas();
+                renderLayerList();
+            }
+        });
+
+        propOpacity.addEventListener('input', () => {
+            const layer = getActiveLayer();
+            if (!layer) return;
+            commitPropEdit('opacity', '레이어 불투명도 변경');
+            const pct = parseInt(propOpacity.value, 10) || 0;
+            layer.opacity = pct / 100;
+            propOpacityLabel.textContent = `${pct}%`;
+            renderDisplayCanvas();
+        });
+
+        btnSnapToSelection.addEventListener('click', () => {
+            const layer = getActiveLayer();
+            if (!layer) return;
+            if (!selectionRect || selectionRect.width <= 0 || selectionRect.height <= 0) {
+                showToast('먼저 영역 선택 (M) 도구로 맞출 영역을 잡아주세요.');
+                return;
+            }
+            pushHistory('선택 영역 맞춤');
+            const fitted = fitDimensions(layer.image.width, layer.image.height, selectionRect.width, selectionRect.height);
+            layer.width = fitted.width;
+            layer.height = fitted.height;
+            layer.x = Math.round(selectionRect.x + (selectionRect.width - fitted.width) / 2);
+            layer.y = Math.round(selectionRect.y + (selectionRect.height - fitted.height) / 2);
+            renderAll();
+            showToast('선택된 영역 중앙에 레이어를 맞췄습니다.');
+        });
+
+        btnCenterCanvas.addEventListener('click', () => {
+            const layer = getActiveLayer();
+            if (!layer) return;
+            pushHistory('캔버스 중앙 정렬');
+            layer.x = Math.round((baseCanvas.width - layer.width) / 2);
+            layer.y = Math.round((baseCanvas.height - layer.height) / 2);
+            renderAll();
+        });
+
+        // --- 12. 샘플 불러오기 & PNG 다운로드 ---
+        btnSample.addEventListener('click', generateSampleSprite);
+
+        function triggerBlobDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.download = filename;
+            link.href = url;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+        }
+
+        btnDownload.addEventListener('click', async () => {
+            if (!isImageLoaded) return;
+
+            // 1) 직선 알파(Straight Alpha) 무손실 PNG 직접 인코딩 시도 (반투명 픽셀 ±1 오차 없음)
+            const rawOut = composeStraightAlphaPixels();
+            if (rawOut) {
+                const pngBlob = await encodePngStraightAlpha(rawOut.width, rawOut.height, rawOut.data);
+                if (pngBlob) {
+                    triggerBlobDownload(pngBlob, 'edited_sprite_sheet.png');
+                    showToast('무손실 직선 알파 PNG로 다운로드되었습니다.');
+                    return;
+                }
+            }
+
+            // 2) 폴백: Canvas toBlob 다운로드 (toDataURL 메모리 한계 회피)
+            const exportCanvas = document.createElement('canvas');
+            exportCanvas.width = baseCanvas.width;
+            exportCanvas.height = baseCanvas.height;
+            renderComposite(exportCanvas.getContext('2d'));
+
+            if (exportCanvas.toBlob) {
+                exportCanvas.toBlob((blob) => {
+                    if (blob) {
+                        triggerBlobDownload(blob, 'edited_sprite_sheet.png');
+                        showToast('모든 보이는 레이어가 합성된 PNG가 다운로드되었습니다.');
+                    }
+                }, 'image/png');
+            } else {
+                const link = document.createElement('a');
+                link.download = 'edited_sprite_sheet.png';
+                link.href = exportCanvas.toDataURL('image/png');
+                link.click();
+                showToast('모든 보이는 레이어가 합성된 PNG가 다운로드되었습니다.');
+            }
+        });
+
+        // 초기 버튼 및 기준점 상태 반영
+        updateAnchorButtons();
+        updateLayerToolbarState();
+    </script>
+</body>
+</html>
